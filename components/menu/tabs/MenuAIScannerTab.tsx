@@ -1,4 +1,5 @@
 ﻿import { Button } from "@/components/ui/Button";
+import { HeroSectionHeader } from "@/components/ui/HeroSectionHeader";
 import { useMenu } from "@/context/menu";
 import { functions } from "@/lib/firebase";
 import {
@@ -185,17 +186,15 @@ export function MenuAIScannerTab({ onSaved }: MenuAIScannerTabProps) {
 
   return (
     <ScrollView className="flex-1 bg-white p-4 dark:bg-slate-950">
-      <View className="mb-6 items-center">
-        <View className="mb-4 h-20 w-20 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-900/30">
-          <Ionicons name="scan-outline" size={40} color="#2563eb" />
-        </View>
-        <Text className="text-2xl font-bold text-slate-900 dark:text-white">
-          {t("menu.aiScannerTitle")}
-        </Text>
-        <Text className="mt-2 text-center text-slate-500 dark:text-slate-400">
-          {t("menu.scanner.subtitle")}
-        </Text>
-      </View>
+      <HeroSectionHeader
+        icon={
+          <View className="mb-4 h-20 w-20 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-900/30">
+            <Ionicons name="scan-outline" size={40} color="#2563eb" />
+          </View>
+        }
+        title={t("menu.aiScannerTitle")}
+        subtitle={t("menu.scanner.subtitle")}
+      />
 
       {!image && (
         <View className="mb-6">

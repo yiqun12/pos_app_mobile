@@ -1,4 +1,5 @@
 ﻿import { MenuSelectionModal } from "@/components/menu/modals/MenuSelectionModal";
+import { PickupHeader } from "@/components/pickup/PickupHeader";
 import { AdjustmentModal } from "@/components/seats/modals/AdjustmentModal";
 import { PaymentModal } from "@/components/seats/modals/PaymentModal";
 import { PriceEditModal } from "@/components/seats/modals/PriceEditModal";
@@ -6,8 +7,7 @@ import { OrderItemRow } from "@/components/seats/order/OrderItemRow";
 import { OrderSummary } from "@/components/seats/order/OrderSummary";
 import { Order, OrderItem } from "@/components/seats/types";
 import { Button } from "@/components/ui/Button";
-import { Colors } from "@/constants/theme";
-import { useColorScheme } from "@/hooks/use-color-scheme";
+import { Input } from "@/components/ui/Input";
 import { useModalAction } from "@/hooks/useModalAction";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -17,16 +17,29 @@ import {
   Alert,
   ScrollView,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+function SectionCard({
+  children,
+  className = "",
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <View
+      className={`overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 ${className}`}
+    >
+      {children}
+    </View>
+  );
+}
+
 export default function NewPickupScreen() {
   const router = useRouter();
-  const colorScheme = useColorScheme();
-  const colors = Colors[colorScheme ?? "light"];
   const { t } = useTranslation();
 
   useModalAction((modalName) => {
@@ -49,6 +62,8 @@ export default function NewPickupScreen() {
   const [priceEditItem, setPriceEditItem] = useState<OrderItem | null>(null);
   const [paymentModalVisible, setPaymentModalVisible] = useState(false);
   const [adjustmentModalVisible, setAdjustmentModalVisible] = useState(false);
+
+  const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
 
   const order = useMemo<Order>(() => {
     const subtotal = items.reduce(
@@ -76,7 +91,9 @@ export default function NewPickupScreen() {
     };
   }, [items, serviceFeeEnabled, manualAdjustment, paidAmount]);
 
-  const handleAddItem = (menuItem: any) => {
+  const remaining = Math.max(0, order.total - paidAmount);
+
+  const handleAddItem = (menuItem: { name: string; price: number }) => {
     const newItem: OrderItem = {
       id: Date.now().toString(),
       name: menuItem.name,
@@ -119,10 +136,12 @@ export default function NewPickupScreen() {
     );
   };
 
+  const openMenu = () => setMenuModalVisible(true);
+
   return (
     <SafeAreaView
-      className="flex-1 bg-white dark:bg-slate-950"
-      edges={["top", "left", "right", "bottom"]}
+      className="flex-1 bg-slate-50 dark:bg-slate-950"
+      edges={["top", "left", "right"]}
     >
       <View className="flex-1">
         <MenuSelectionModal
@@ -145,7 +164,7 @@ export default function NewPickupScreen() {
           visible={paymentModalVisible}
           onClose={() => setPaymentModalVisible(false)}
           total={order.total}
-          remaining={order.total - paidAmount}
+          remaining={remaining}
           onPayment={handlePayment}
         />
         <PriceEditModal
@@ -165,79 +184,125 @@ export default function NewPickupScreen() {
           }}
         />
 
-        <View className="flex-row items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-800">
-          <TouchableOpacity
-            onPress={() => router.back()}
-            className="h-10 w-10 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800"
-          >
-            <Ionicons name="chevron-back" size={24} color={colors.text} />
-          </TouchableOpacity>
-          <Text className="text-xl font-bold text-slate-900 dark:text-white">
-            {t("pickup.doordashPickup")}
-          </Text>
-          <View className="w-10" />
-        </View>
+        <PickupHeader />
 
-        <ScrollView className="flex-1 px-4 py-4">
-          <View className="mb-4">
-            <Text className="mb-2 font-medium text-slate-700 dark:text-slate-300">
-              {t("pickup.customerNameOrId")}
-            </Text>
-            <TextInput
-              className="rounded-lg border border-slate-300 bg-slate-50 px-4 py-3 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-              placeholder={t("pickup.customerNamePlaceholder")}
-              placeholderTextColor="#94a3b8"
-              value={customerName}
-              onChangeText={setCustomerName}
-            />
+        <ScrollView
+          className="flex-1"
+          contentContainerClassName="px-4 pb-6 pt-4"
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <View className="mb-4 flex-row items-start gap-3 rounded-2xl border border-orange-200 bg-orange-50 px-4 py-3 dark:border-orange-900/50 dark:bg-orange-950/40">
+            <Ionicons name="bag-handle-outline" size={20} color="#ea580c" />
+            <View className="flex-1">
+              <Text className="text-sm font-semibold text-slate-900 dark:text-white">
+                {t("pickup.newPickupOrder")}
+              </Text>
+              <Text className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-400">
+                {t("pickup.orderDescription")}
+              </Text>
+            </View>
           </View>
 
-          <View className="mb-6">
-            <View className="mb-4 flex-row items-center justify-between">
-              <Text className="text-lg font-bold text-slate-900 dark:text-white">
-                {t("pickup.items")}
-              </Text>
-              <Button
-                label={t("pickup.addItem")}
-                size="sm"
-                onPress={() => setMenuModalVisible(true)}
-                icon="add"
-              />
+          <SectionCard className="mb-4 p-4">
+            <Input
+              label={t("pickup.customerNameOrId")}
+              icon="person-outline"
+              placeholder={t("pickup.customerNamePlaceholder")}
+              value={customerName}
+              onChangeText={setCustomerName}
+              className="mb-0"
+            />
+          </SectionCard>
+
+          <SectionCard className="mb-4">
+            <View className="flex-row items-center justify-between border-b border-slate-100 bg-slate-50/80 px-4 py-3 dark:border-slate-800 dark:bg-slate-800/50">
+              <View className="flex-row items-center gap-2">
+                <Text className="text-base font-bold text-slate-900 dark:text-white">
+                  {t("pickup.items")}
+                </Text>
+                {itemCount > 0 ? (
+                  <View className="rounded-full bg-orange-500 px-2 py-0.5">
+                    <Text className="text-xs font-semibold text-white">
+                      {itemCount}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+              <TouchableOpacity
+                onPress={openMenu}
+                activeOpacity={0.75}
+                className="flex-row items-center gap-1.5 rounded-full bg-orange-500 px-3.5 py-2"
+              >
+                <Ionicons name="add" size={16} color="white" />
+                <Text className="text-sm font-semibold text-white">
+                  {t("pickup.addItem")}
+                </Text>
+              </TouchableOpacity>
             </View>
 
             {items.length === 0 ? (
-              <View className="items-center justify-center rounded-xl border border-dashed border-slate-300 py-8 dark:border-slate-700">
-                <Text className="text-slate-500">{t("pickup.noItemsAdded")}</Text>
-              </View>
+              <TouchableOpacity
+                onPress={openMenu}
+                activeOpacity={0.8}
+                className="items-center px-6 py-10"
+              >
+                <View className="mb-3 h-14 w-14 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800">
+                  <Ionicons
+                    name="restaurant-outline"
+                    size={28}
+                    color="#94a3b8"
+                  />
+                </View>
+                <Text className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                  {t("pickup.noItemsAdded")}
+                </Text>
+                <Text className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  {t("pickup.tapToAddItems")}
+                </Text>
+              </TouchableOpacity>
             ) : (
-              items.map((item) => (
-                <OrderItemRow
-                  key={item.id}
-                  item={item}
-                  onIncrement={handleIncrement}
-                  onDecrement={handleDecrement}
-                  onPress={setPriceEditItem}
-                />
-              ))
+              <View className="px-4 pt-2">
+                {items.map((item) => (
+                  <OrderItemRow
+                    key={item.id}
+                    item={item}
+                    onIncrement={handleIncrement}
+                    onDecrement={handleDecrement}
+                    onPress={setPriceEditItem}
+                  />
+                ))}
+              </View>
             )}
-          </View>
+          </SectionCard>
 
-          <View className="mb-6 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900">
+          <SectionCard className="p-4">
             <OrderSummary order={order} />
             <TouchableOpacity
               onPress={() => setAdjustmentModalVisible(true)}
-              className="mt-4 flex-row items-center justify-center"
+              className="mt-3 flex-row items-center justify-center rounded-xl border border-dashed border-orange-300 bg-orange-50/60 py-2.5 dark:border-orange-800 dark:bg-orange-950/30"
             >
-              <Ionicons name="options" size={20} color={colors.tint} />
-              <Text className="ml-2 font-medium text-blue-600 dark:text-blue-400">
+              <Ionicons name="options-outline" size={18} color="#ea580c" />
+              <Text className="ml-2 text-sm font-semibold text-orange-600 dark:text-orange-400">
                 {t("pickup.adjustmentsAndFees")}
               </Text>
             </TouchableOpacity>
-          </View>
+          </SectionCard>
         </ScrollView>
 
-        <View className="border-t border-slate-200 bg-white px-4 py-4 dark:border-slate-800 dark:bg-slate-950">
-          <View className="flex-row gap-3">
+        <SafeAreaView
+          edges={["bottom"]}
+          className="border-t border-slate-200 bg-white px-4 pt-3 dark:border-slate-800 dark:bg-slate-950"
+        >
+          <View className="mb-3 flex-row items-end justify-between">
+            <Text className="text-sm text-slate-500 dark:text-slate-400">
+              {t("pickup.amountDue")}
+            </Text>
+            <Text className="text-2xl font-bold text-slate-900 dark:text-white">
+              ${remaining.toFixed(2)}
+            </Text>
+          </View>
+          <View className="flex-row gap-3 pb-1">
             <Button
               label={t("pickup.completeOrder")}
               variant="outline"
@@ -251,14 +316,13 @@ export default function NewPickupScreen() {
               }}
             />
             <Button
-              label={t("pickup.payAmount", {
-                amount: (order.total - paidAmount).toFixed(2),
-              })}
-              className="flex-[2]"
+              label={t("pickup.payNow")}
+              className="flex-1"
               onPress={() => setPaymentModalVisible(true)}
+              disabled={remaining <= 0 && items.length > 0}
             />
           </View>
-        </View>
+        </SafeAreaView>
       </View>
     </SafeAreaView>
   );

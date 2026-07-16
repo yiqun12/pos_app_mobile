@@ -23,12 +23,18 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Modal,
   ScrollView,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  initialWindowMetrics,
+  SafeAreaProvider,
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 
 interface MenuListTabProps {
   onScanPress?: () => void;
@@ -68,6 +74,7 @@ export function MenuListTab({
   const [selectedCategory, setSelectedCategory] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [globalModalVisible, setGlobalModalVisible] = useState(false);
+  const [categoryPickerVisible, setCategoryPickerVisible] = useState(false);
 
   // Consolidated modal state
   const [itemModal, setItemModal] = useState<{
@@ -177,6 +184,11 @@ export function MenuListTab({
     setCategoryModal({ visible: false, mode: "add", category: null });
   };
 
+  const handleSelectCategory = (categoryId: string) => {
+    setSelectedCategory(categoryId);
+    setCategoryPickerVisible(false);
+  };
+
   const handleDeleteItem = (id: string, name: string) => {
     Alert.alert(t("menu.deleteItemTitle"), t("menu.deleteItemMessage", { name }), [
       { text: t("common.cancel"), style: "cancel" },
@@ -230,8 +242,8 @@ export function MenuListTab({
   return (
     <View className="flex-1 bg-white dark:bg-slate-950">
       {/* Toolbar */}
-      <View 
-        className="border-b border-slate-100 bg-white py-3 dark:border-slate-800 dark:bg-slate-950"
+      <View
+        className="border-b border-slate-100 bg-white py-2 dark:border-slate-800 dark:bg-slate-950"
         style={{ paddingHorizontal: responsive.baseSpacing }}
       >
         {saveError ? (
@@ -239,7 +251,7 @@ export function MenuListTab({
             {saveError}
           </Text>
         ) : null}
-        <View className="gap-3">
+        <View>
           <Input
             placeholder={t("menu.searchPlaceholder")}
             icon="search"
@@ -247,33 +259,30 @@ export function MenuListTab({
             value={searchQuery}
             onChangeText={setSearchQuery}
           />
-          <View className="flex-row items-center justify-between gap-3">
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              className="min-w-0 flex-1"
-              contentContainerStyle={{ gap: 8, paddingRight: 8 }}
-            >
-              <Button
-                label={isTablet ? t("menu.aiScan") : "Scan"}
-                size="sm"
-                variant="outline"
-                icon="scan"
-                onPress={onScanPress}
-              />
-              <Button
-                label={isTablet ? "Global Changes" : "Global"}
-                size="sm"
-                variant="outline"
-                icon="settings-outline"
-                disabled={saving}
-                onPress={() => setGlobalModalVisible(true)}
-              />
-            </ScrollView>
+          <View className="mt-1 flex-row items-stretch gap-2">
             <Button
-              label={isTablet ? "Add Item" : "Item"}
+              className="flex-1"
+              label={isTablet ? t("menu.aiScan") : "Scan"}
               size="sm"
-              icon="add"
+              variant="primary"
+              icon="scan"
+              onPress={onScanPress}
+            />
+            <Button
+              className="flex-1"
+              label={isTablet ? "Global Changes" : "Global"}
+              size="sm"
+              variant="primary"
+              icon="settings-outline"
+              disabled={saving}
+              onPress={() => setGlobalModalVisible(true)}
+            />
+            <Button
+              className="flex-1"
+              label={t("menu.item.addItem")}
+              size="sm"
+              variant="primary"
+              icon="add-circle-outline"
               disabled={!selectedCategory || saving}
               onPress={handleAddItemPress}
             />
@@ -291,25 +300,35 @@ export function MenuListTab({
             contentContainerStyle={{ paddingLeft: responsive.baseSpacing, gap: 10 }}
             keyExtractor={(item) => item.id}
             ListHeaderComponent={
-              <TouchableOpacity
-                onPress={() => setSelectedCategory("")}
-                className={`min-h-[44px] justify-center rounded-full border px-4 ${
-                  isAllCategoriesSelected
-                    ? "border-orange-500 bg-orange-50 dark:bg-orange-900/20"
-                    : "border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800"
-                }`}
-              >
-                <Text
-                  style={{ fontSize: responsive.baseFontSize - 1 }}
-                  className={`font-semibold ${
+              <View className="flex-row items-center gap-2">
+                <TouchableOpacity
+                  onPress={() => setCategoryPickerVisible(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("menu.allCategoriesA11y")}
+                  className="h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800"
+                >
+                  <Ionicons name="ellipsis-horizontal" size={20} color={colors.text} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setSelectedCategory("")}
+                  className={`min-h-[44px] justify-center rounded-full border px-4 ${
                     isAllCategoriesSelected
-                      ? "text-orange-600 dark:text-orange-400"
-                      : "text-slate-500 dark:text-slate-400"
+                      ? "border-orange-500 bg-orange-50 dark:bg-orange-900/20"
+                      : "border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800"
                   }`}
                 >
-                  {t("menu.selection.all")}
-                </Text>
-              </TouchableOpacity>
+                  <Text
+                    style={{ fontSize: responsive.baseFontSize - 1 }}
+                    className={`font-semibold ${
+                      isAllCategoriesSelected
+                        ? "text-orange-600 dark:text-orange-400"
+                        : "text-slate-500 dark:text-slate-400"
+                    }`}
+                  >
+                    {t("menu.selection.all")}
+                  </Text>
+                </TouchableOpacity>
+              </View>
             }
             renderItem={({ item }) => (
             <TouchableOpacity
@@ -497,6 +516,132 @@ export function MenuListTab({
         onClose={() => setGlobalModalVisible(false)}
         onSave={saveGlobalCustomizations}
       />
+
+      <Modal
+        visible={categoryPickerVisible}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setCategoryPickerVisible(false)}
+      >
+        <SafeAreaProvider initialMetrics={initialWindowMetrics} style={{ flex: 1 }}>
+          <SafeAreaView
+            edges={["top", "bottom"]}
+            className="flex-1 bg-white dark:bg-slate-950"
+          >
+            <View className="flex-row items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+              <Text
+                className="font-bold text-slate-900 dark:text-white"
+                style={{ fontSize: responsive.subheadingFontSize }}
+              >
+                {t("menu.allCategoriesTitle")}
+              </Text>
+              <TouchableOpacity
+                onPress={() => setCategoryPickerVisible(false)}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                className="h-10 w-10 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800"
+              >
+                <Ionicons name="close" size={22} color={colors.text} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              contentContainerStyle={{
+                padding: responsive.baseSpacing,
+                paddingBottom: bottomPadding,
+                gap: 10,
+              }}
+              keyboardShouldPersistTaps="handled"
+            >
+              <TouchableOpacity
+                onPress={() => handleSelectCategory("")}
+                className={`min-h-[48px] flex-row items-center rounded-xl border px-4 ${
+                  isAllCategoriesSelected
+                    ? "border-orange-500 bg-orange-50 dark:bg-orange-900/20"
+                    : "border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800"
+                }`}
+              >
+                <Ionicons
+                  name="grid-outline"
+                  size={18}
+                  color={isAllCategoriesSelected ? "#ea580c" : "#64748b"}
+                />
+                <Text
+                  className={`ml-3 flex-1 font-semibold ${
+                    isAllCategoriesSelected
+                      ? "text-orange-600 dark:text-orange-400"
+                      : "text-slate-700 dark:text-slate-200"
+                  }`}
+                  style={{ fontSize: responsive.baseFontSize }}
+                >
+                  {t("menu.selection.all")}
+                </Text>
+                {isAllCategoriesSelected ? (
+                  <Ionicons name="checkmark-circle" size={20} color="#ea580c" />
+                ) : null}
+              </TouchableOpacity>
+
+              {categories.map((category) => {
+                const isActive = selectedCategory === category.id;
+                const itemCount = items.filter((item) => item.categoryId === category.id).length;
+
+                return (
+                  <TouchableOpacity
+                    key={category.id}
+                    onPress={() => handleSelectCategory(category.id)}
+                    onLongPress={() => {
+                      setCategoryPickerVisible(false);
+                      handleEditCategoryPress(category.id, category.name, category.nameCN);
+                    }}
+                    delayLongPress={500}
+                    className={`min-h-[48px] flex-row items-center rounded-xl border px-4 ${
+                      isActive
+                        ? "border-orange-500 bg-orange-50 dark:bg-orange-900/20"
+                        : "border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800"
+                    }`}
+                  >
+                    <Ionicons
+                      name="restaurant-outline"
+                      size={18}
+                      color={isActive ? "#ea580c" : "#64748b"}
+                    />
+                    <View className="ml-3 min-w-0 flex-1">
+                      <Text
+                        className={`font-semibold ${
+                          isActive
+                            ? "text-orange-600 dark:text-orange-400"
+                            : "text-slate-700 dark:text-slate-200"
+                        }`}
+                        style={{ fontSize: responsive.baseFontSize }}
+                        numberOfLines={2}
+                      >
+                        {category.name}
+                      </Text>
+                      {category.nameCN ? (
+                        <Text
+                          className="mt-0.5 text-slate-500 dark:text-slate-400"
+                          style={{ fontSize: responsive.captionFontSize }}
+                          numberOfLines={1}
+                        >
+                          {category.nameCN}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <Text
+                      className="mr-2 text-slate-400 dark:text-slate-500"
+                      style={{ fontSize: responsive.captionFontSize }}
+                    >
+                      {itemCount}
+                    </Text>
+                    {isActive ? (
+                      <Ionicons name="checkmark-circle" size={20} color="#ea580c" />
+                    ) : null}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </SafeAreaView>
+        </SafeAreaProvider>
+      </Modal>
     </View>
   );
 }

@@ -4,6 +4,7 @@
   NotificationType,
 } from "@/components/notifications";
 import { ScreenHeader } from "@/components/ui/Header";
+import { CenteredText } from "@/components/ui/CenteredText";
 import { Colors } from "@/constants/theme";
 import { useNotifications } from "@/context/notifications";
 import { useColorScheme } from "@/hooks/use-color-scheme";
@@ -204,7 +205,7 @@ export default function NotificationsScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={{
           padding: responsive.mediumSpacing,
-          paddingBottom: 100,
+          paddingBottom: 72,
         }}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -229,12 +230,12 @@ export default function NotificationsScreen() {
                 color={colors.tabIconDefault}
               />
             </View>
-            <Text className="text-lg font-semibold text-slate-900 dark:text-white">
+            <CenteredText className="text-lg font-semibold text-slate-900 dark:text-white">
               {t("notifications.emptyTitle")}
-            </Text>
-            <Text className="mt-2 text-center text-sm text-slate-500 dark:text-slate-400">
+            </CenteredText>
+            <CenteredText className="mt-2 text-sm text-slate-500 dark:text-slate-400">
               {t("notifications.emptySubtitle")}
-            </Text>
+            </CenteredText>
           </View>
           )
         }
@@ -256,17 +257,11 @@ export default function NotificationsScreen() {
       />
 
       {notifications.length > 0 && (
-        <View
-          className="absolute bottom-8"
-          style={{
-            left: responsive.mediumSpacing,
-            right: responsive.mediumSpacing,
-          }}
-        >
+        <View className="absolute bottom-0 left-0 right-0 border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
           <TouchableOpacity
             onPress={handleClearAll}
             activeOpacity={0.7}
-            className="flex-row items-center justify-center rounded-xl bg-slate-100 py-3 dark:bg-slate-800"
+            className="flex-row items-center justify-center py-3"
           >
             <Ionicons
               name="trash-outline"

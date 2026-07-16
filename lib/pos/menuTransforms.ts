@@ -204,38 +204,64 @@ function resolveCategory(
   };
 }
 
-export function serializeMenuForWebKey(menu: Menu): WebMenuItem[] {
-  return menu.items.map((item) => {
-    const names = splitBilingualName(item.name, item.rawName, item.nameCN);
-    const category = resolveCategory(item.categoryId, menu.categories);
-    const price = parseNumber(item.price, 0);
-    const attributesArr = item.optionGroups && item.optionGroups.length > 0
-      ? optionGroupsToWebAttributesArr(item.optionGroups)
-      : item.attributesArr ?? {};
-    const rawItem: WebMenuItem = {
-      id: item.id,
-      name: names.rawName,
-      CHI: names.nameCN ?? names.rawName,
-      price: price.toFixed(2),
-      subtotal: price.toFixed(2),
-      category: item.categoryName ?? category.category,
-      categoryCHI: item.categoryNameCN ?? category.categoryCHI ?? category.category,
-      categoryId: item.categoryId,
-      image: resolveMenuImageUrl(item.imageUrl),
-      imageUrl: resolveMenuImageUrl(item.imageUrl),
-      availability: coerceAvailabilityPeriods(item.availability),
-      attributesArr,
-    };
+function serializeMenuItemForWebKey(
+  item: MenuItem,
+  categories: MenuCategory[]
+): WebMenuItem {
+  const names = splitBilingualName(item.name, item.rawName, item.nameCN);
+  const category = resolveCategory(item.categoryId, categories);
+  const price = parseNumber(item.price, 0);
+  const attributesArr = item.optionGroups && item.optionGroups.length > 0
+    ? optionGroupsToWebAttributesArr(item.optionGroups)
+    : item.attributesArr ?? {};
+  const rawItem: WebMenuItem = {
+    id: item.id,
+    name: names.rawName,
+    CHI: names.nameCN ?? names.rawName,
+    price: price.toFixed(2),
+    subtotal: price.toFixed(2),
+    category: item.categoryName ?? category.category,
+    categoryCHI: item.categoryNameCN ?? category.categoryCHI ?? category.category,
+    categoryId: item.categoryId,
+    image: resolveMenuImageUrl(item.imageUrl),
+    imageUrl: resolveMenuImageUrl(item.imageUrl),
+    availability: coerceAvailabilityPeriods(item.availability),
+    attributesArr,
+  };
 
-    if (item.optionGroups && item.optionGroups.length > 0) {
-      rawItem.attributes = item.optionGroups;
-    }
-    if (item.ingredients && item.ingredients.length > 0) {
-      rawItem.attributes2 = item.ingredients;
-    }
+  if (item.optionGroups && item.optionGroups.length > 0) {
+    rawItem.attributes = item.optionGroups;
+  }
+  if (item.ingredients && item.ingredients.length > 0) {
+    rawItem.attributes2 = item.ingredients;
+  }
 
-    return rawItem;
-  });
+  return rawItem;
+}
+
+export type SerializedMenuKey = {
+  categories: Array<{
+    id: string;
+    name: string;
+    nameCN?: string;
+    categoryCHI?: string;
+  }>;
+  menu: WebMenuItem[];
+};
+
+export function serializeMenuForWebKey(menu: Menu): SerializedMenuKey {
+  const categories = menu.categories.map((category) => ({
+    id: category.id,
+    name: category.name,
+    ...(category.nameCN
+      ? { nameCN: category.nameCN, categoryCHI: category.nameCN }
+      : {}),
+  }));
+
+  return {
+    categories,
+    menu: menu.items.map((item) => serializeMenuItemForWebKey(item, menu.categories)),
+  };
 }
 
 export function transformWebMenuItem(raw: WebMenuItem, index: number): MenuItem {

@@ -3,9 +3,11 @@ import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import {
   ActivityIndicator,
+  Platform,
   Text,
   TouchableOpacity,
   TouchableOpacityProps,
+  View,
 } from "react-native";
 
 interface ButtonProps extends TouchableOpacityProps {
@@ -89,7 +91,7 @@ export function Button({
 
   const sizeConfig = sizes[size];
   const buttonClass = `${baseStyle} ${stacked ? "flex-col" : ""} ${variants[variant]} ${disabled ? "opacity-50" : ""} ${className || ""}`;
-  const textClass = `font-semibold ${textStyles[variant]} ${icon && !iconOnly && !stacked ? "ml-2" : ""}`;
+  const textClass = `font-semibold ${textStyles[variant]}`;
   const stackedTextClass = `font-medium ${textStyles[variant]} mt-1 text-center`;
   const iconOnlySize = Math.max(responsive.minTouchTargetSize, sizeConfig.px * 2 + responsive.buttonIconSize);
 
@@ -104,9 +106,10 @@ export function Button({
       className={buttonClass}
       style={{
         paddingHorizontal: iconOnly ? 0 : stacked ? 4 : sizeConfig.px,
-        paddingVertical: iconOnly ? 0 : stacked ? 6 : sizeConfig.py,
-        minHeight: responsive.minTouchTargetSize,
-        minWidth: iconOnly ? iconOnlySize : undefined,
+        paddingVertical: iconOnly ? 0 : stacked ? 8 : sizeConfig.py,
+        minHeight: stacked ? responsive.minTouchTargetSize + 8 : responsive.minTouchTargetSize,
+        minWidth: iconOnly ? iconOnlySize : 0,
+        flexShrink: 1,
         width: iconOnly ? iconOnlySize : undefined,
       }}
       disabled={disabled || loading}
@@ -127,11 +130,16 @@ export function Button({
             />
           )}
           <Text
-            numberOfLines={1}
+            numberOfLines={2}
             adjustsFontSizeToFit
-            minimumFontScale={0.75}
+            minimumFontScale={0.7}
             style={{
               fontSize: responsive.captionFontSize,
+              width: "100%",
+              textAlign: "center",
+              ...(Platform.OS === "android"
+                ? { includeFontPadding: false }
+                : {}),
             }}
             className={stackedTextClass}
           >
@@ -146,27 +154,50 @@ export function Button({
             color={getIconColor()}
           />
         ) : null
-      ) : (
-        <>
-          {icon && (
-            <Ionicons
-              name={icon}
-              size={responsive.buttonIconSize}
-              color={getIconColor()}
-            />
-          )}
+      ) : icon ? (
+        <View
+          className="w-full flex-row items-center justify-center"
+          style={{ gap: 6, paddingHorizontal: 2 }}
+        >
+          <Ionicons
+            name={icon}
+            size={responsive.buttonIconSize}
+            color={getIconColor()}
+            style={{ flexShrink: 0 }}
+          />
           <Text
             numberOfLines={1}
             adjustsFontSizeToFit
-            minimumFontScale={0.8}
+            minimumFontScale={0.75}
             style={{
               fontSize: sizeConfig.fontSize,
+              flexShrink: 1,
+              textAlign: "center",
+              ...(Platform.OS === "android"
+                ? { includeFontPadding: false }
+                : {}),
             }}
             className={textClass}
           >
             {label}
           </Text>
-        </>
+        </View>
+      ) : (
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+          style={{
+            fontSize: sizeConfig.fontSize,
+            textAlign: "center",
+            ...(Platform.OS === "android"
+              ? { includeFontPadding: false }
+              : {}),
+          }}
+          className={`w-full text-center ${textClass}`}
+        >
+          {label}
+        </Text>
       )}
     </TouchableOpacity>
   );

@@ -1,7 +1,7 @@
 import { useResponsiveLayout } from "@/hooks/use-responsive-layout";
 import type { Seat } from "@/lib/firestore/types";
 import { snapToSeatGrid } from "@/lib/pos/seatLayout";
-import React, { useEffect } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import { Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
@@ -19,6 +19,7 @@ interface EditableSeatProps {
   onSelect: (id: string) => void;
   containerWidth: number;
   containerHeight: number;
+  canvasScale: SharedValue<number>;
   isSeatDragging: SharedValue<boolean>;
 }
 
@@ -49,6 +50,7 @@ export function EditableSeat({
   onSelect,
   containerWidth,
   containerHeight,
+  canvasScale,
   isSeatDragging,
 }: EditableSeatProps) {
   const responsive = useResponsiveLayout();
@@ -69,55 +71,90 @@ export function EditableSeat({
   const startX = useSharedValue(seat.x);
   const startY = useSharedValue(seat.y);
 
+  const onSelectRef = useRef(onSelect);
+  const onUpdatePositionRef = useRef(onUpdatePosition);
+  const seatIdRef = useRef(seat.id);
+  const isSelectedRef = useRef(isSelected);
+  const layoutRef = useRef({
+    seatWidth,
+    seatHeight,
+    containerWidth,
+    containerHeight,
+  });
+
+  onSelectRef.current = onSelect;
+  onUpdatePositionRef.current = onUpdatePosition;
+  seatIdRef.current = seat.id;
+  isSelectedRef.current = isSelected;
+  layoutRef.current = {
+    seatWidth,
+    seatHeight,
+    containerWidth,
+    containerHeight,
+  };
+
   useEffect(() => {
-    translateX.value = withSpring(seat.x);
-    translateY.value = withSpring(seat.y);
+    if (isDragging.value) return;
+
+    translateX.value = seat.x;
+    translateY.value = seat.y;
     startX.value = seat.x;
     startY.value = seat.y;
   }, [seat.x, seat.y]);
 
-  const pan = Gesture.Pan()
-    .activateAfterLongPress(250)
-    .minDistance(4)
-    .onStart(() => {
-      isDragging.value = true;
-      isSeatDragging.value = true;
-      scale.value = withSpring(1.08);
-      startX.value = translateX.value;
-      startY.value = translateY.value;
-      runOnJS(onSelect)(seat.id);
-    })
-    .onUpdate((event) => {
-      const snapped = clampSeatPosition(
-        startX.value + (event.translationX ?? 0),
-        startY.value + (event.translationY ?? 0),
-        seatWidth,
-        seatHeight,
-        containerWidth,
-        containerHeight
-      );
-      translateX.value = snapped.x;
-      translateY.value = snapped.y;
-    })
-    .onEnd(() => {
-      isDragging.value = false;
-      isSeatDragging.value = false;
-      scale.value = withSpring(1);
-      runOnJS(onUpdatePosition)(seat.id, translateX.value, translateY.value);
-    })
-    .onFinalize(() => {
-      isDragging.value = false;
-      isSeatDragging.value = false;
-    });
+  const gesture = useMemo(() => {
+    const pan = Gesture.Pan()
+      .activateAfterLongPress(300)
+      .minDistance(0)
+      .onStart(() => {
+        isDragging.value = true;
+        isSeatDragging.value = true;
+        scale.value = withSpring(1.08);
+        startX.value = translateX.value;
+        startY.value = translateY.value;
+        if (!isSelectedRef.current) {
+          runOnJS(onSelectRef.current)(seatIdRef.current);
+        }
+      })
+      .onUpdate((event) => {
+        const { seatWidth: w, seatHeight: h, containerWidth: cw, containerHeight: ch } =
+          layoutRef.current;
+        const scaleFactor = canvasScale.value > 0 ? canvasScale.value : 1;
+        const snapped = clampSeatPosition(
+          startX.value + (event.translationX ?? 0) / scaleFactor,
+          startY.value + (event.translationY ?? 0) / scaleFactor,
+          w,
+          h,
+          cw,
+          ch
+        );
+        translateX.value = snapped.x;
+        translateY.value = snapped.y;
+      })
+      .onEnd(() => {
+        isDragging.value = false;
+        isSeatDragging.value = false;
+        scale.value = withSpring(1);
+        runOnJS(onUpdatePositionRef.current)(
+          seatIdRef.current,
+          translateX.value,
+          translateY.value
+        );
+      })
+      .onFinalize(() => {
+        isDragging.value = false;
+        isSeatDragging.value = false;
+      });
 
-  const tap = Gesture.Tap()
-    .maxDuration(250)
-    .maxDistance(12)
-    .onEnd(() => {
-      runOnJS(onSelect)(seat.id);
-    });
+    const tap = Gesture.Tap()
+      .maxDuration(200)
+      .maxDistance(10)
+      .onEnd(() => {
+        runOnJS(onSelectRef.current)(seatIdRef.current);
+      });
 
-  const gesture = Gesture.Exclusive(pan, tap);
+    return Gesture.Exclusive(pan, tap);
+  }, [canvasScale, isDragging, isSeatDragging, scale, startX, startY, translateX, translateY]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [

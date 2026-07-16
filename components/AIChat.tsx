@@ -1,6 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { getLocalAiPresetReply, getLocalAiReplyDelayMs } from '@/lib/ai/presetReplies';
-import { usePathname, useRouter } from 'expo-router';
+import {
+  AI_FAB_POSITION_STORAGE_KEY,
+  AI_FAB_SIZE,
+  clampFabPosition,
+  getAiFabAnchorPosition,
+  getFabDragBounds,
+} from '@/lib/ui/floatingFabAnchor';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -21,6 +29,7 @@ import {
     View
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useResponsiveLayout } from '@/hooks/use-responsive-layout';
 
 // P1: Connect custom agent + knowledge base via backend_server.
 const AI_ASSISTANT_ENABLED = false;
@@ -28,8 +37,7 @@ const AI_ASSISTANT_ENABLED = false;
 type ChatSender = 'ai' | 'user';
 type ChatMessage = { id: string; text: string; sender: ChatSender };
 type AutoNavMatch = { path: string; reason: string };
-const FAB_SIZE = 56;
-const FAB_MARGIN = 20;
+const FAB_SIZE = AI_FAB_SIZE;
 
 // --- 替换从这里开始 ---
 
@@ -150,17 +158,30 @@ function matchAutoNavigation(rawText: string): AutoNavMatch | null {
 
 export default function AIChat() {
   const router = useRouter();
-  const pathname = usePathname();
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
+  const responsive = useResponsiveLayout();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
-  const isTabRoute = /^\/(seats|menu|revenue|notifications|profile)(\/|$)/.test(
-    pathname
-  );
-  // Reserve extra space above tab bar to avoid overlap.
-  const fabBottomInset = isTabRoute ? insets.bottom + 112 : insets.bottom + 24;
+
+  const fabAnchor = getAiFabAnchorPosition({
+    screenWidth,
+    screenHeight,
+    insetsBottom: insets.bottom,
+    insetsTop: insets.top,
+    isTablet: responsive.isTablet,
+  });
+  const fabBounds = getFabDragBounds({
+    screenWidth,
+    screenHeight,
+    insetsBottom: insets.bottom,
+    insetsTop: insets.top,
+    isTablet: responsive.isTablet,
+  });
+  const fabBoundsRef = useRef(fabBounds);
+  fabBoundsRef.current = fabBounds;
 
   const [modalVisible, setModalVisible] = useState(false);
+  const [fabReady, setFabReady] = useState(false);
   const [message, setMessage] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(false);
@@ -169,18 +190,19 @@ export default function AIChat() {
 
   const fabPosition = useRef(
     new Animated.ValueXY({
-      x: Math.max(FAB_MARGIN, screenWidth - FAB_SIZE - FAB_MARGIN),
-      y: Math.max(insets.top + FAB_MARGIN, screenHeight - fabBottomInset - FAB_SIZE),
+      x: fabAnchor.x,
+      y: fabAnchor.y,
     })
   ).current;
   const fabCurrent = useRef({
-    x: Math.max(FAB_MARGIN, screenWidth - FAB_SIZE - FAB_MARGIN),
-    y: Math.max(insets.top + FAB_MARGIN, screenHeight - fabBottomInset - FAB_SIZE),
+    x: fabAnchor.x,
+    y: fabAnchor.y,
   });
   const dragStart = useRef({ x: 0, y: 0 });
   const dragging = useRef(false);
 
   const replyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fabInitializedRef = useRef(false);
 
   useEffect(() => {
     setMessages([{ id: '1', text: t('aiChat.greeting'), sender: 'ai' }]);
@@ -198,43 +220,57 @@ export default function AIChat() {
     };
   }, [fabPosition]);
 
-  const clampFabX = (x: number) => {
-    const minX = FAB_MARGIN;
-    const maxX = Math.max(minX, screenWidth - FAB_SIZE - FAB_MARGIN);
-    return Math.min(Math.max(x, minX), maxX);
-  };
+  useEffect(() => {
+    let cancelled = false;
 
-  const clampFabY = (y: number) => {
-    const minY = insets.top + FAB_MARGIN;
-    const maxY = Math.max(minY, screenHeight - fabBottomInset - FAB_SIZE);
-    return Math.min(Math.max(y, minY), maxY);
-  };
+    const initFabPosition = async () => {
+      const bounds = fabBoundsRef.current;
+      let nextPosition = clampFabPosition(fabAnchor.x, fabAnchor.y, bounds);
+
+      try {
+        const saved = await AsyncStorage.getItem(AI_FAB_POSITION_STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved) as { x?: number; y?: number };
+          if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
+            nextPosition = clampFabPosition(parsed.x, parsed.y, bounds);
+          }
+        }
+      } catch (error) {
+        console.warn('Failed to restore AI FAB position:', error);
+      }
+
+      if (cancelled) return;
+      fabPosition.setValue(nextPosition);
+      fabCurrent.current = nextPosition;
+      fabInitializedRef.current = true;
+      setFabReady(true);
+    };
+
+    void initFabPosition();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [fabAnchor.x, fabAnchor.y, fabPosition]);
 
   useEffect(() => {
-    // Keep FAB visible when orientation/safe-area changes.
-    const nextX =
-      fabCurrent.current.x + FAB_SIZE / 2 < screenWidth / 2
-        ? FAB_MARGIN
-        : Math.max(FAB_MARGIN, screenWidth - FAB_SIZE - FAB_MARGIN);
-    const nextY = clampFabY(fabCurrent.current.y);
-    fabPosition.setValue({ x: nextX, y: nextY });
-  }, [screenWidth, screenHeight, insets.top, insets.bottom, fabBottomInset]);
+    if (!fabInitializedRef.current) return;
+    const nextPosition = clampFabPosition(
+      fabCurrent.current.x,
+      fabCurrent.current.y,
+      fabBounds
+    );
+    fabPosition.setValue(nextPosition);
+    fabCurrent.current = nextPosition;
+  }, [fabBounds.maxX, fabBounds.maxY, fabBounds.minX, fabBounds.minY, fabPosition]);
 
-  const snapFabToEdge = () => {
-    const currentX = fabCurrent.current.x;
-    const currentY = fabCurrent.current.y;
-    const snappedX =
-      currentX + FAB_SIZE / 2 < screenWidth / 2
-        ? FAB_MARGIN
-        : Math.max(FAB_MARGIN, screenWidth - FAB_SIZE - FAB_MARGIN);
-    const snappedY = clampFabY(currentY);
-
-    Animated.spring(fabPosition, {
-      toValue: { x: snappedX, y: snappedY },
-      useNativeDriver: false,
-      speed: 20,
-      bounciness: 6,
-    }).start();
+  const persistFabPosition = (x: number, y: number) => {
+    void AsyncStorage.setItem(
+      AI_FAB_POSITION_STORAGE_KEY,
+      JSON.stringify({ x, y })
+    ).catch((error) => {
+      console.warn('Failed to save AI FAB position:', error);
+    });
   };
 
   const panResponder = useRef(
@@ -247,10 +283,14 @@ export default function AIChat() {
         dragStart.current = { ...fabCurrent.current };
       },
       onPanResponderMove: (_, gesture) => {
-        const nextX = clampFabX(dragStart.current.x + gesture.dx);
-        const nextY = clampFabY(dragStart.current.y + gesture.dy);
+        const bounds = fabBoundsRef.current;
+        const next = clampFabPosition(
+          dragStart.current.x + gesture.dx,
+          dragStart.current.y + gesture.dy,
+          bounds
+        );
         dragging.current = Math.abs(gesture.dx) > 2 || Math.abs(gesture.dy) > 2;
-        fabPosition.setValue({ x: nextX, y: nextY });
+        fabPosition.setValue(next);
       },
       onPanResponderRelease: (_, gesture) => {
         const isTap = Math.abs(gesture.dx) < 3 && Math.abs(gesture.dy) < 3;
@@ -258,10 +298,24 @@ export default function AIChat() {
           setModalVisible(true);
           return;
         }
-        snapFabToEdge();
+        const next = clampFabPosition(
+          fabCurrent.current.x,
+          fabCurrent.current.y,
+          fabBoundsRef.current
+        );
+        fabPosition.setValue(next);
+        fabCurrent.current = next;
+        persistFabPosition(next.x, next.y);
       },
       onPanResponderTerminate: () => {
-        snapFabToEdge();
+        const next = clampFabPosition(
+          fabCurrent.current.x,
+          fabCurrent.current.y,
+          fabBoundsRef.current
+        );
+        fabPosition.setValue(next);
+        fabCurrent.current = next;
+        persistFabPosition(next.x, next.y);
       },
       onPanResponderTerminationRequest: () => false,
     })
@@ -355,17 +409,19 @@ export default function AIChat() {
 
   return (
     <>
-      <Animated.View
-        style={[
-          styles.fab,
-          {
-            transform: fabPosition.getTranslateTransform(),
-          },
-        ]}
-        {...panResponder.panHandlers}
-      >
-        <Ionicons name="chatbubble-ellipses-outline" size={28} color="white" />
-      </Animated.View>
+      {fabReady ? (
+        <Animated.View
+          style={[
+            styles.fab,
+            {
+              transform: fabPosition.getTranslateTransform(),
+            },
+          ]}
+          {...panResponder.panHandlers}
+        >
+          <Ionicons name="chatbubble-ellipses-outline" size={28} color="white" />
+        </Animated.View>
+      ) : null}
 
       <Modal
         animationType="slide"

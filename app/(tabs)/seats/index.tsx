@@ -12,9 +12,11 @@ import { saveSeatLayout } from "@/lib/firestore/repositories/store";
 import { MOCK_SEATS } from "@/lib/firestore/mocks";
 import type { Seat as FsSeat } from "@/lib/firestore/types";
 import {
-  defaultPlacement,
   generateSeatId,
   getSeatCanvasSize,
+  computeCanvasFocusTransform,
+  computeCanvasZoomAtPoint,
+  findNonOverlappingPlacement,
   SEAT_CANVAS_BACKGROUND,
   snapSeatPosition,
   stripSeatForEditing,
@@ -22,7 +24,8 @@ import {
 import { useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Alert, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedStyle,
@@ -32,6 +35,7 @@ import Animated, {
 
 const MIN_SCALE = 0.5;
 const MAX_SCALE = 3;
+const ZOOM_STEP = 1.2;
 
 export default function SeatsScreen() {
   const { data: layout, loading: layoutLoading, error: layoutError } = useSeats();
@@ -101,14 +105,117 @@ export default function SeatsScreen() {
     router.push("/pickup/new");
   };
 
-  const handleResetView = () => {
+  const handleResetView = useCallback(() => {
     scale.value = withSpring(1);
     translateX.value = withSpring(0);
     translateY.value = withSpring(0);
     savedScale.value = 1;
     savedTranslateX.value = 0;
     savedTranslateY.value = 0;
-  };
+  }, []);
+
+  const applyZoomStep = useCallback(
+    (direction: "in" | "out") => {
+      if (containerLayout.width <= 0 || containerLayout.height <= 0) return;
+
+      const factor = direction === "in" ? ZOOM_STEP : 1 / ZOOM_STEP;
+      const currentScale = savedScale.value;
+      const newScale = Math.min(
+        MAX_SCALE,
+        Math.max(MIN_SCALE, currentScale * factor)
+      );
+      if (Math.abs(newScale - currentScale) < 0.001) return;
+
+      const seatList = isAdminMode ? editingSeats : seats;
+      const selected = selectedSeatId
+        ? seatList.find((seat) => seat.id === selectedSeatId)
+        : null;
+
+      const halfCanvasW = canvasSize.width / 2;
+      const halfCanvasH = canvasSize.height / 2;
+
+      let anchorX: number;
+      let anchorY: number;
+
+      if (selected) {
+        const w = selected.width ?? 60;
+        const h = selected.height ?? 60;
+        anchorX = selected.x + w / 2;
+        anchorY = selected.y + h / 2;
+      } else {
+        anchorX =
+          (containerLayout.width / 2 - savedTranslateX.value - halfCanvasW) /
+            currentScale +
+          halfCanvasW;
+        anchorY =
+          (containerLayout.height / 2 - savedTranslateY.value - halfCanvasH) /
+            currentScale +
+          halfCanvasH;
+      }
+
+      const {
+        translateX: nextX,
+        translateY: nextY,
+        scale: nextScale,
+      } = computeCanvasZoomAtPoint({
+        anchorX,
+        anchorY,
+        currentScale,
+        nextScale: newScale,
+        currentTranslateX: savedTranslateX.value,
+        currentTranslateY: savedTranslateY.value,
+        canvasWidth: canvasSize.width,
+        canvasHeight: canvasSize.height,
+        viewportWidth: containerLayout.width,
+        viewportHeight: containerLayout.height,
+      });
+
+      scale.value = withSpring(nextScale);
+      translateX.value = withSpring(nextX);
+      translateY.value = withSpring(nextY);
+      savedScale.value = nextScale;
+      savedTranslateX.value = nextX;
+      savedTranslateY.value = nextY;
+    },
+    [
+      canvasSize.height,
+      canvasSize.width,
+      containerLayout.height,
+      containerLayout.width,
+      editingSeats,
+      isAdminMode,
+      seats,
+      selectedSeatId,
+    ]
+  );
+
+  const focusOnSeat = useCallback(
+    (seat: FsSeat) => {
+      if (containerLayout.width <= 0 || containerLayout.height <= 0) return;
+
+      const seatWidth = seat.width ?? 60;
+      const seatHeight = seat.height ?? 60;
+      const { translateX: nextX, translateY: nextY, scale: nextScale } =
+        computeCanvasFocusTransform({
+          seatX: seat.x,
+          seatY: seat.y,
+          seatWidth,
+          seatHeight,
+          viewportWidth: containerLayout.width,
+          viewportHeight: containerLayout.height,
+          canvasWidth: canvasSize.width,
+          canvasHeight: canvasSize.height,
+        });
+
+      scale.value = withSpring(nextScale);
+      translateX.value = withSpring(nextX);
+      translateY.value = withSpring(nextY);
+      savedScale.value = nextScale;
+      savedTranslateX.value = nextX;
+      savedTranslateY.value = nextY;
+    },
+    [canvasSize.height, canvasSize.width, containerLayout.height, containerLayout.width]
+  );
 
   const handleEnterAdminMode = () => {
     setEditingSeats(baseTables.map(stripSeatForEditing));
@@ -136,6 +243,7 @@ export default function SeatsScreen() {
       setIsAdminMode(false);
       setEditingSeats([]);
       setSelectedSeatId(null);
+      handleResetView();
     } catch {
       Alert.alert(t("common.error"), t("seats.admin.saveFailed"));
     } finally {
@@ -167,7 +275,14 @@ export default function SeatsScreen() {
   const handleAddTable = (name: string) => {
     if (!pendingTableShape) return;
     const id = generateSeatId();
-    const { x, y } = defaultPlacement(editingSeats.length);
+    const tableSize = { width: 60, height: 60 };
+    const { x, y } = findNonOverlappingPlacement(
+      editingSeats,
+      tableSize,
+      canvasSize.width,
+      canvasSize.height,
+      selectedSeatId
+    );
     const nextSeat: FsSeat =
       pendingTableShape === "circle"
         ? {
@@ -194,9 +309,12 @@ export default function SeatsScreen() {
     setSelectedSeatId(id);
     setAddTableModalVisible(false);
     setPendingTableShape(null);
+    focusOnSeat(nextSeat);
   };
 
   const panGesture = Gesture.Pan()
+    .minDistance(isAdminMode ? 12 : 0)
+    .activateAfterLongPress(isAdminMode ? 320 : 0)
     .onStart(() => {
       if (isSeatDragging.value) return;
       savedTranslateX.value = translateX.value;
@@ -320,6 +438,7 @@ export default function SeatsScreen() {
         <Button
           className="flex-1"
           size="sm"
+          stacked
           variant="outline"
           label={t("seats.resetView")}
           icon="refresh"
@@ -328,6 +447,7 @@ export default function SeatsScreen() {
         <Button
           className="flex-1"
           size="sm"
+          stacked
           variant="primary"
           label={t("seats.pickup")}
           icon="bag-add"
@@ -336,6 +456,7 @@ export default function SeatsScreen() {
         <Button
           className="flex-1"
           size="sm"
+          stacked
           variant="danger"
           label={t("seats.adminMode")}
           icon="person-circle-outline"
@@ -400,6 +521,7 @@ export default function SeatsScreen() {
                         onSelect={handleSeatPress}
                         containerWidth={canvasSize.width}
                         containerHeight={canvasSize.height}
+                        canvasScale={scale}
                         isSeatDragging={isSeatDragging}
                       />
                     ) : (
@@ -413,6 +535,39 @@ export default function SeatsScreen() {
               </View>
             </GestureDetector>
           </Animated.View>
+        )}
+        {!layoutLoading && (
+          <View
+            pointerEvents="box-none"
+            className="absolute bottom-3 right-3 items-center gap-2"
+          >
+            <TouchableOpacity
+              onPress={() => applyZoomStep("in")}
+              accessibilityRole="button"
+              accessibilityLabel={t("seats.zoomIn")}
+              className="items-center justify-center rounded-full border border-slate-200 bg-white shadow-md dark:border-slate-700 dark:bg-slate-900"
+              style={{
+                width: responsive.minTouchTargetSize,
+                height: responsive.minTouchTargetSize,
+              }}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="add" size={24} color="#F97316" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => applyZoomStep("out")}
+              accessibilityRole="button"
+              accessibilityLabel={t("seats.zoomOut")}
+              className="items-center justify-center rounded-full border border-slate-200 bg-white shadow-md dark:border-slate-700 dark:bg-slate-900"
+              style={{
+                width: responsive.minTouchTargetSize - 8,
+                height: responsive.minTouchTargetSize - 8,
+              }}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="remove" size={20} color="#F97316" />
+            </TouchableOpacity>
+          </View>
         )}
       </View>
       <SeatsLegend />

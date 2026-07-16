@@ -16,6 +16,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from "react-native-safe-area-context";
 
 type DraftCustomization = {
   id: string;
@@ -184,21 +185,27 @@ export function GlobalChangesModal({
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        className="flex-1 bg-white dark:bg-slate-950"
-      >
-        <View className="flex-row items-center justify-between border-b border-slate-200 px-4 py-4 dark:border-slate-800">
-          <Text className="min-w-0 flex-1 text-lg font-bold text-slate-900 dark:text-white">
-            Global Food Customization Option Manager
-          </Text>
-          <TouchableOpacity
-            onPress={onClose}
-            className="ml-3 h-10 w-10 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800"
+      <SafeAreaProvider initialMetrics={initialWindowMetrics} style={{ flex: 1 }}>
+        <SafeAreaView
+          edges={["top", "bottom"]}
+          className="flex-1 bg-white dark:bg-slate-950"
+        >
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            className="flex-1"
           >
-            <Ionicons name="close" size={22} color="#334155" />
-          </TouchableOpacity>
-        </View>
+          <View className="flex-row items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+            <Text className="min-w-0 flex-1 text-lg font-bold text-slate-900 dark:text-white">
+              Global Food Customization Option Manager
+            </Text>
+            <TouchableOpacity
+              onPress={onClose}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              className="ml-3 h-10 w-10 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800"
+            >
+              <Ionicons name="close" size={22} color="#334155" />
+            </TouchableOpacity>
+          </View>
 
         <View className="flex-row items-center bg-amber-100 px-4 py-2 dark:bg-amber-950/40">
           <Ionicons name="information-circle" size={16} color="#475569" />
@@ -471,7 +478,9 @@ export function GlobalChangesModal({
             </View>
           </ScrollView>
         )}
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+        </SafeAreaView>
+      </SafeAreaProvider>
     </Modal>
   );
 }

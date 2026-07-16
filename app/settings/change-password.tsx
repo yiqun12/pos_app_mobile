@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/Header";
 import { Input } from "@/components/ui/Input";
+import { useAuth } from "@/context/auth";
 import { auth } from "@/lib/firebase";
 import { useRouter } from "expo-router";
 import {
@@ -8,7 +9,7 @@ import {
   reauthenticateWithCredential,
   updatePassword,
 } from "firebase/auth";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Alert,
@@ -22,11 +23,22 @@ import { SafeAreaView } from "react-native-safe-area-context";
 export default function ChangePasswordScreen() {
   const router = useRouter();
   const { t } = useTranslation();
+  const { user } = useAuth();
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (user?.isGuest) {
+      router.replace("/(tabs)/profile");
+    }
+  }, [user?.isGuest, router]);
+
+  if (user?.isGuest) {
+    return null;
+  }
 
   const handleSave = async () => {
     if (newPassword !== confirmPassword) {

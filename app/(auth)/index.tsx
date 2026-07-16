@@ -1,3 +1,4 @@
+import { AuthWelcomeHeader } from "@/components/auth/AuthWelcomeHeader";
 import { DemoModeBanner } from "@/components/license";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -141,7 +142,9 @@ export default function LoginScreen() {
     setError("");
     setLoading(true);
     try {
-      await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+      if (Platform.OS === "android") {
+        await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+      }
       const result = await GoogleSignin.signIn();
 
       // google-signin v13+: result is { type: "success", data: {...} } | { type: "cancelled" }
@@ -267,16 +270,16 @@ export default function LoginScreen() {
         <DemoModeBanner />
       </SafeAreaView>
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
         className="flex-1"
       >
         <ScrollView
           className="flex-1"
-          contentContainerClassName="px-6 py-6"
+          contentContainerClassName="w-full px-6 py-6"
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <View className="mb-8 flex-row justify-end">
+          <View className="mb-4 w-full flex-row justify-end">
             <View className="flex-row">
               <TouchableOpacity
                 onPress={() => setLanguage("en")}
@@ -317,17 +320,10 @@ export default function LoginScreen() {
             </View>
           </View>
 
-          <View className="mb-8 items-center">
-            <View className="mb-4 h-20 w-20 items-center justify-center rounded-2xl bg-orange-500 shadow-lg shadow-orange-500/30">
-              <Ionicons name="restaurant" size={40} color="white" />
-            </View>
-            <Text className="text-2xl font-bold text-slate-900 dark:text-white">
-              {t("auth.welcomeBack")}
-            </Text>
-            <Text className="mt-2 text-center text-slate-500 dark:text-slate-400">
-              {t("auth.subtitle")}
-            </Text>
-          </View>
+          <AuthWelcomeHeader
+            title={t("auth.welcomeBack")}
+            subtitle={t("auth.subtitle")}
+          />
 
           {error ? (
             <View className="mb-4 rounded-lg bg-red-50 p-3 dark:bg-red-900/20">
@@ -337,7 +333,7 @@ export default function LoginScreen() {
             </View>
           ) : null}
 
-          <View className="mb-6">
+          <View className="mb-6 w-full">
             <Input
               label={t("auth.email")}
               icon="mail"

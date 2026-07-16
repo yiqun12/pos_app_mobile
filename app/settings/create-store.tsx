@@ -43,6 +43,8 @@ export default function CreateStoreScreen() {
   const [creating, setCreating] = useState(false);
   const [fillingAddress, setFillingAddress] = useState(false);
 
+  const autoFillLabel = t("settings.store.autoFillAddress");
+
   const existingStoreIds = useMemo(() => storeList.map((store) => store.id), [storeList]);
 
   const previewStoreId = useMemo(() => {
@@ -141,17 +143,29 @@ export default function CreateStoreScreen() {
             onPress={handleAutoFillAddress}
             disabled={fillingAddress || creating}
             accessibilityRole="button"
-            accessibilityLabel={t("settings.store.autoFillAddress")}
-            className="flex-row items-center rounded-lg bg-slate-500 px-2.5 py-1.5 dark:bg-slate-600"
-            style={{ opacity: fillingAddress || creating ? 0.6 : 1 }}
+            accessibilityLabel={autoFillLabel}
+            className="flex-row items-center self-end rounded-lg bg-slate-500 px-2 py-1.5 dark:bg-slate-600"
+            style={{
+              opacity: fillingAddress || creating ? 0.6 : 1,
+              marginTop: Platform.OS === "ios" ? 1 : 0,
+            }}
           >
             {fillingAddress ? (
               <ActivityIndicator size="small" color="#ffffff" />
             ) : (
               <>
-                <Ionicons name="location" size={14} color="#ffffff" />
-                <Text className="ml-1 max-w-[88px] text-[11px] font-semibold text-white">
-                  {t("settings.store.autoFillAddress")}
+                <Ionicons
+                  name="location"
+                  size={14}
+                  color="#ffffff"
+                  style={{ flexShrink: 0 }}
+                />
+                <Text
+                  numberOfLines={1}
+                  className="ml-1 text-[10px] font-semibold text-white"
+                  style={{ flexShrink: 1 }}
+                >
+                  {autoFillLabel}
                 </Text>
               </>
             )}
@@ -243,7 +257,7 @@ export default function CreateStoreScreen() {
               value={description}
               onChangeText={setDescription}
               placeholder={t("settings.store.descriptionPlaceholder")}
-              multiline
+              hidePlaceholderOnFocus
             />
           </View>
         </ScrollView>

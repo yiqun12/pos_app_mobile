@@ -300,7 +300,7 @@ export default function StoreScreen() {
                       onChangeText={setDescription}
                       placeholder={t("settings.store.descriptionPlaceholder")}
                       className="mb-0"
-                      multiline
+                      hidePlaceholderOnFocus
                     />
                   </View>
                 </View>

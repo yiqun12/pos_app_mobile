@@ -9,6 +9,7 @@ import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, Modal, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from "react-native-safe-area-context";
 /**
  * Menu Screen
  *
@@ -92,20 +93,26 @@ export default function MenuScreen() {
         presentationStyle="pageSheet"
         onRequestClose={handleCloseScanner}
       >
-        <View className="flex-1 bg-white dark:bg-slate-950">
-          <View className="flex-row items-center justify-between border-b border-slate-200 px-4 py-4 dark:border-slate-800">
-            <Text className="text-xl font-bold text-slate-900 dark:text-white">
-              {t("menu.aiScannerTitle")}
-            </Text>
-            <TouchableOpacity
-              onPress={handleCloseScanner}
-              className="rounded-full bg-slate-100 p-2 dark:bg-slate-800"
-            >
-              <Ionicons name="close" size={24} color={colors.text} />
-            </TouchableOpacity>
-          </View>
-          <MenuAIScannerTab onSaved={handleScannerSaved} />
-        </View>
+        <SafeAreaProvider initialMetrics={initialWindowMetrics} style={{ flex: 1 }}>
+          <SafeAreaView
+            edges={["top", "bottom"]}
+            className="flex-1 bg-white dark:bg-slate-950"
+          >
+            <View className="flex-row items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+              <Text className="text-xl font-bold text-slate-900 dark:text-white">
+                {t("menu.aiScannerTitle")}
+              </Text>
+              <TouchableOpacity
+                onPress={handleCloseScanner}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                className="h-10 w-10 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800"
+              >
+                <Ionicons name="close" size={24} color={colors.text} />
+              </TouchableOpacity>
+            </View>
+            <MenuAIScannerTab onSaved={handleScannerSaved} />
+          </SafeAreaView>
+        </SafeAreaProvider>
       </Modal>
     </View>
   );

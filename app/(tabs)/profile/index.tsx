@@ -1,7 +1,9 @@
 import { PaymentHistoryModal, SettingsItem, Store, StoreSelector } from "@/components/profile";
 import { ScreenHeader } from "@/components/ui/Header";
 import { Colors } from "@/constants/theme";
+import { LogoutConfirmModal } from "@/components/auth/LogoutConfirmModal";
 import { useAuth } from "@/context/auth";
+import { resolveDisplayEmail } from "@/lib/firestore/repositories/userProfile";
 import { useLanguage } from "@/context/language";
 import { useStoreSelection } from "@/context/store";
 import { useResponsiveLayout } from "@/hooks/use-responsive-layout";
@@ -29,6 +31,7 @@ export default function ProfileScreen() {
   const isTablet = responsive.isTablet;
   const userNameFontSize = isTablet ? 34 : 20;
   const userEmailFontSize = isTablet ? 18 : 14;
+  const userPhoneFontSize = isTablet ? 16 : 13;
   const storeLabelFontSize = isTablet ? 14 : 12;
   const storeNameFontSize = isTablet ? 24 : 16;
   const storeNameChiFontSize = isTablet ? 17 : 14;
@@ -53,25 +56,12 @@ export default function ProfileScreen() {
   const [storeSelectorVisible, setStoreSelectorVisible] = useState(false);
   const [purchaseHistoryVisible, setPurchaseHistoryVisible] = useState(false);
   const [deleteAccountVisible, setDeleteAccountVisible] = useState(false);
+  const [logoutConfirmVisible, setLogoutConfirmVisible] = useState(false);
   const [deletePassword, setDeletePassword] = useState("");
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
   const handleLogout = () => {
-    Alert.alert(t("profile.signOutTitle"), t("profile.signOutMessage"), [
-      { text: t("profile.cancel"), style: "cancel" },
-      {
-        text: t("profile.signOut"),
-        style: "destructive",
-        onPress: async () => {
-          try {
-            await logout();
-            // Route guard will redirect to (auth)
-          } catch (err) {
-            console.error("Logout failed:", err);
-          }
-        },
-      },
-    ]);
+    setLogoutConfirmVisible(true);
   };
 
   const handleStoreSelect = async (store: Store) => {
@@ -114,6 +104,8 @@ export default function ProfileScreen() {
 
   const displayName =
     user?.displayName?.trim() || user?.email?.split("@")[0] || t("profile.defaultUserName");
+  const displayEmail = resolveDisplayEmail(user?.email, user?.contactEmail) || "—";
+  const displayPhone = user?.phone?.trim();
 
   return (
     <View className="flex-1 bg-white dark:bg-slate-950">
@@ -147,8 +139,16 @@ export default function ProfileScreen() {
                 className="mt-1 text-orange-100"
                 style={{ fontSize: userEmailFontSize }}
               >
-                {user?.email ?? "—"}
+                {displayEmail}
               </Text>
+              {displayPhone ? (
+                <Text
+                  className="mt-1 text-orange-100"
+                  style={{ fontSize: userPhoneFontSize }}
+                >
+                  {displayPhone}
+                </Text>
+              ) : null}
               {user?.uid ? (
                 <Text
                   className="mt-1 text-orange-100/90"
@@ -237,12 +237,14 @@ export default function ProfileScreen() {
             {t("profile.settings")}
           </Text>
           <View className="gap-3">
-            <SettingsItem
-              icon="lock-closed"
-              title={t("profile.changePassword")}
-              subtitle={t("profile.updatePassword")}
-              onPress={() => router.push("/settings/change-password")}
-            />
+            {!user?.isGuest ? (
+              <SettingsItem
+                icon="lock-closed"
+                title={t("profile.changePassword")}
+                subtitle={t("profile.updatePassword")}
+                onPress={() => router.push("/settings/change-password")}
+              />
+            ) : null}
 
             <SettingsItem
               icon="globe"
@@ -329,14 +331,16 @@ export default function ProfileScreen() {
               danger
               onPress={handleLogout}
             />
-            <SettingsItem
-              icon="trash"
-              title={t("profile.deleteAccount")}
-              subtitle={t("profile.deleteAccountSubtitle")}
-              showArrow={false}
-              danger
-              onPress={() => setDeleteAccountVisible(true)}
-            />
+            {!user?.isGuest ? (
+              <SettingsItem
+                icon="trash"
+                title={t("profile.deleteAccount")}
+                subtitle={t("profile.deleteAccountSubtitle")}
+                showArrow={false}
+                danger
+                onPress={() => setDeleteAccountVisible(true)}
+              />
+            ) : null}
           </View>
         </View>
 
@@ -448,6 +452,13 @@ export default function ProfileScreen() {
           </View>
         </TouchableWithoutFeedback>
       </Modal>
+
+      <LogoutConfirmModal
+        visible={logoutConfirmVisible}
+        isGuest={user?.isGuest ?? false}
+        onClose={() => setLogoutConfirmVisible(false)}
+        onConfirm={logout}
+      />
     </View>
   );
 }

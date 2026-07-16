@@ -1,4 +1,5 @@
 import { auth } from "@/lib/firebase";
+import { subscribeUserProfile } from "@/lib/firestore/repositories/userProfile";
 import {
   createUserWithEmailAndPassword,
   deleteUser,
@@ -22,6 +23,8 @@ interface User {
   email: string | null;
   uid: string;
   displayName: string | null;
+  phone: string | null;
+  contactEmail: string | null;
   isGuest: boolean;
 }
 
@@ -33,6 +36,7 @@ interface AuthContextType {
   signInAsGuest: () => Promise<void>;
   logout: () => Promise<void>;
   deleteAccount: (password: string) => Promise<void>;
+  refreshUser: () => Promise<void>;
   isLoading: boolean;
 }
 
@@ -51,6 +55,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           email: isGuest ? "Guest@7dollar.delivery" : firebaseUser.email,
           uid: firebaseUser.uid,
           displayName: firebaseUser.displayName ?? (isGuest ? "Guest" : null),
+          phone: null,
+          contactEmail: null,
           isGuest,
         });
       } else {
@@ -61,6 +67,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return unsubscribe;
   }, []);
+
+  useEffect(() => {
+    const firebaseUser = auth.currentUser;
+    if (!firebaseUser) return;
+
+    const unsubscribeProfile = subscribeUserProfile(
+      firebaseUser.uid,
+      (profile) => {
+        setUser((prev) => {
+          if (!prev || prev.uid !== firebaseUser.uid) return prev;
+          return {
+            ...prev,
+            phone: profile.phone || null,
+            contactEmail: profile.contactEmail || null,
+          };
+        });
+      },
+      (error) => {
+        console.error("User profile subscription failed:", error);
+      }
+    );
+
+    return unsubscribeProfile;
+  }, [user?.uid]);
 
   const login = async (email: string, password: string) => {
     setIsLoading(true);
@@ -102,8 +132,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = async () => {
+    const currentUser = auth.currentUser;
     setIsLoading(true);
     try {
+      if (currentUser?.isAnonymous) {
+        try {
+          await deleteUser(currentUser);
+        } catch (error: unknown) {
+          const code =
+            error && typeof error === "object" && "code" in error
+              ? String((error as { code?: string }).code)
+              : undefined;
+          if (code === "auth/requires-recent-login") {
+            await signOut(auth);
+          } else {
+            throw error;
+          }
+        }
+        setUser(null);
+        return;
+      }
+
       await signOut(auth);
     } catch (error) {
       console.error("Logout failed:", error);
@@ -111,6 +160,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const refreshUser = async () => {
+    const firebaseUser = auth.currentUser;
+    if (!firebaseUser) {
+      setUser(null);
+      return;
+    }
+
+    await firebaseUser.reload();
+    const isGuest = firebaseUser.isAnonymous;
+    setUser((prev) => ({
+      email: isGuest ? "Guest@7dollar.delivery" : firebaseUser.email,
+      uid: firebaseUser.uid,
+      displayName: firebaseUser.displayName ?? (isGuest ? "Guest" : null),
+      phone: prev?.phone ?? null,
+      contactEmail: prev?.contactEmail ?? null,
+      isGuest,
+    }));
   };
 
   const deleteAccount = async (password: string) => {
@@ -143,6 +211,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signInAsGuest,
         logout,
         deleteAccount,
+        refreshUser,
         isLoading,
       }}
     >

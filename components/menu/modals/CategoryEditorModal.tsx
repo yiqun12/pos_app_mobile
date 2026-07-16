@@ -13,6 +13,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from "react-native-safe-area-context";
 
 interface CategoryEditorModalProps {
   visible: boolean;
@@ -66,10 +67,12 @@ export function CategoryEditorModal({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View className="flex-1 justify-center bg-black/50 px-4">
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-        >
+      <SafeAreaProvider initialMetrics={initialWindowMetrics} style={{ flex: 1 }}>
+        <SafeAreaView edges={["top", "bottom"]} className="flex-1">
+          <View className="flex-1 justify-center bg-black/50 px-4">
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
+          >
           <View className="w-full max-w-[560px] self-center rounded-2xl bg-white p-5 shadow-xl dark:bg-slate-900">
             <View className="mb-3 flex-row items-center justify-between">
               <Text className="text-xl font-bold text-slate-900 dark:text-white">
@@ -139,7 +142,9 @@ export function CategoryEditorModal({
             </View>
           </View>
         </KeyboardAvoidingView>
-      </View>
+        </View>
+        </SafeAreaView>
+      </SafeAreaProvider>
     </Modal>
   );
 }

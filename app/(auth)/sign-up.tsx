@@ -1,3 +1,4 @@
+import { AuthWelcomeHeader } from "@/components/auth/AuthWelcomeHeader";
 import { DemoModeBanner } from "@/components/license";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -65,12 +66,12 @@ export default function SignUpScreen() {
         <DemoModeBanner />
       </SafeAreaView>
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
         className="flex-1"
       >
         <ScrollView
           className="flex-1"
-          contentContainerClassName="px-6 py-6"
+          contentContainerClassName="w-full px-6 py-6"
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
@@ -81,17 +82,10 @@ export default function SignUpScreen() {
             <Ionicons name="chevron-back" size={24} color="#0f172a" />
           </TouchableOpacity>
 
-          <View className="mb-8 items-center">
-            <View className="mb-4 h-20 w-20 items-center justify-center rounded-2xl bg-orange-500 shadow-lg shadow-orange-500/30">
-              <Ionicons name="restaurant" size={40} color="white" />
-            </View>
-            <Text className="text-2xl font-bold text-slate-900 dark:text-white">
-              {t("auth.createAccount")}
-            </Text>
-            <Text className="mt-2 text-center text-slate-500 dark:text-slate-400">
-              {t("auth.signUpSubtitle")}
-            </Text>
-          </View>
+          <AuthWelcomeHeader
+            title={t("auth.createAccount")}
+            subtitle={t("auth.signUpSubtitle")}
+          />
 
           {error ? (
             <View className="mb-4 rounded-lg bg-red-50 p-3 dark:bg-red-900/20">
@@ -101,7 +95,7 @@ export default function SignUpScreen() {
             </View>
           ) : null}
 
-          <View className="mb-6">
+          <View className="mb-6 w-full">
             <Input
               label={t("auth.email")}
               icon="mail"

@@ -1,9 +1,14 @@
+import { MenuBilingualNameFields } from "@/components/menu/MenuBilingualNameFields";
 import { Button } from "@/components/ui/Button";
+import {
+  FormTextInput,
+  formTextInputClassName,
+  formTextInputSmClassName,
+} from "@/components/ui/FormTextInput";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useResponsiveLayout } from "@/hooks/use-responsive-layout";
 import { normalizeAmountInput } from "@/lib/pos/amountInput";
-import { autoFillChineseName, autoFillEnglishName } from "@/lib/pos/menuBilingual";
 import {
   deleteDishRevisionOption,
   getInitialDishRevisionDraft,
@@ -33,10 +38,10 @@ import {
     Platform,
     ScrollView,
     Text,
-    TextInput,
     TouchableOpacity,
     View,
 } from "react-native";
+import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from "react-native-safe-area-context";
 
 export type MenuEditorSavePayload = {
   rawName: string;
@@ -189,16 +194,6 @@ export function MenuEditorModal({
     } finally {
       setUploadingImage(false);
     }
-  };
-
-  const handleAutoFillEnglish = () => {
-    const nextName = autoFillEnglishName("", rawName || nameCN || initialName);
-    if (nextName) setRawName(nextName);
-  };
-
-  const handleAutoFillChinese = () => {
-    const nextName = autoFillChineseName(rawName || initialName, nameCN);
-    if (nextName) setNameCN(nextName);
   };
 
   const addOptionGroup = () => {
@@ -356,11 +351,13 @@ export function MenuEditorModal({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View className="flex-1 justify-center bg-black/50 px-4">
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          className="max-h-[90%]"
-        >
+      <SafeAreaProvider initialMetrics={initialWindowMetrics} style={{ flex: 1 }}>
+        <SafeAreaView edges={["top", "bottom"]} className="flex-1">
+          <View className="flex-1 justify-center bg-black/50 px-4">
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
+            className="max-h-[90%]"
+          >
           <ScrollView
             className="rounded-2xl bg-white p-6 shadow-xl dark:bg-slate-900"
             contentContainerStyle={{ paddingBottom: 24 }}
@@ -380,83 +377,48 @@ export function MenuEditorModal({
             </View>
 
             <View className="gap-4">
-              {/* Basic Info */}
-              <View>
-                <Text
-                  style={{ fontSize: responsive.baseFontSize - 2 }}
-                  className="mb-2 font-medium text-slate-700 dark:text-slate-300"
-                >
-                  {t("menu.item.itemName")}
-                </Text>
-                <TextInput
-                  value={rawName}
-                  onChangeText={setRawName}
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-base dark:border-slate-800 dark:bg-slate-800 dark:text-white"
-                  placeholder={t("menu.item.itemNamePlaceholder")}
-                  placeholderTextColor="#94a3b8"
-                  autoFocus={mode === "add"}
-                />
-                <TouchableOpacity
-                  onPress={handleAutoFillEnglish}
-                  className="mt-2 self-start rounded-lg border border-orange-500 px-3 py-2"
-                >
-                  <Text className="text-sm font-semibold text-orange-600 dark:text-orange-400">
-                    {t("menu.item.autoFillEnglish")}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              <View>
-                <Text
-                  style={{ fontSize: responsive.baseFontSize - 2 }}
-                  className="mb-2 font-medium text-slate-700 dark:text-slate-300"
-                >
-                  {t("menu.item.chineseName")}
-                </Text>
-                <TextInput
-                  value={nameCN}
-                  onChangeText={setNameCN}
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-base dark:border-slate-800 dark:bg-slate-800 dark:text-white"
-                  placeholder="Chinese Name"
-                  placeholderTextColor="#94a3b8"
-                />
-                <TouchableOpacity
-                  onPress={handleAutoFillChinese}
-                  className="mt-2 self-start rounded-lg border border-orange-500 px-3 py-2"
-                >
-                  <Text className="text-sm font-semibold text-orange-600 dark:text-orange-400">
-                    {t("menu.item.autoFillChinese")}
-                  </Text>
-                </TouchableOpacity>
-                <View
-                  className={`mt-2 flex-row rounded-xl border px-3 py-2 ${
-                    tableTimingHint.enabled
-                      ? "border-blue-200 bg-blue-50 dark:border-blue-900/60 dark:bg-blue-950/30"
-                      : "border-amber-200 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30"
-                  }`}
-                >
-                  <Ionicons
-                    name={tableTimingHint.enabled ? "time" : "information-circle-outline"}
-                    size={18}
-                    color={tableTimingHint.enabled ? "#2563eb" : "#d97706"}
-                    style={{ marginTop: 1, marginRight: 8 }}
-                  />
-                  <View className="min-w-0 flex-1">
-                    <Text
-                      className={`text-sm font-bold ${
+              <MenuBilingualNameFields
+                key={visible ? `${mode}-${initialItemId ?? "new"}` : "hidden"}
+                rawName={rawName}
+                nameCN={nameCN}
+                onChangeRawName={setRawName}
+                onChangeNameCN={setNameCN}
+                autoFocus={mode === "add"}
+                footer={
+                  <View
+                    className={`flex-row rounded-xl border px-3 py-2 ${
+                      tableTimingHint.enabled
+                        ? "border-blue-200 bg-blue-50 dark:border-blue-900/60 dark:bg-blue-950/30"
+                        : "border-amber-200 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30"
+                    }`}
+                  >
+                    <Ionicons
+                      name={
                         tableTimingHint.enabled
-                          ? "text-blue-700 dark:text-blue-300"
-                          : "text-amber-700 dark:text-amber-300"
-                      }`}
-                    >
-                      {tableTimingHint.title}
-                    </Text>
-                    <Text className="mt-0.5 text-xs leading-5 text-slate-600 dark:text-slate-300">
-                      {tableTimingHint.body}
-                    </Text>
+                          ? "time"
+                          : "information-circle-outline"
+                      }
+                      size={18}
+                      color={tableTimingHint.enabled ? "#2563eb" : "#d97706"}
+                      style={{ marginTop: 1, marginRight: 8 }}
+                    />
+                    <View className="min-w-0 flex-1">
+                      <Text
+                        className={`text-sm font-bold ${
+                          tableTimingHint.enabled
+                            ? "text-blue-700 dark:text-blue-300"
+                            : "text-amber-700 dark:text-amber-300"
+                        }`}
+                      >
+                        {tableTimingHint.title}
+                      </Text>
+                      <Text className="mt-0.5 text-xs leading-5 text-slate-600 dark:text-slate-300">
+                        {tableTimingHint.body}
+                      </Text>
+                    </View>
                   </View>
-                </View>
-              </View>
+                }
+              />
 
               <View>
                 <Text
@@ -465,13 +427,13 @@ export function MenuEditorModal({
                 >
                   {MENU_EDITOR_DETAILS_LABELS.price}
                 </Text>
-                <TextInput
+                <FormTextInput
                   value={price}
                   onChangeText={(value) => {
                     const normalized = normalizeAmountInput(value);
                     if (normalized !== null) setPrice(normalized);
                   }}
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-base dark:border-slate-800 dark:bg-slate-800 dark:text-white"
+                  className={formTextInputClassName}
                   placeholder={t("menu.item.pricePlaceholder")}
                   placeholderTextColor="#94a3b8"
                   keyboardType="decimal-pad"
@@ -568,13 +530,14 @@ export function MenuEditorModal({
                           >
                             {MENU_EDITOR_DETAILS_LABELS.dishReviseCategory}
                           </Text>
-                          <TextInput
+                          <FormTextInput
+                            size="sm"
                             value={currentAttribute}
                             onChangeText={(text) => {
                               setCurrentAttribute(text);
                               setCurrentAttributeWasTyped(text.trim().length > 0);
                             }}
-                            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                            className={formTextInputSmClassName}
                             placeholder="Size"
                             placeholderTextColor="#94a3b8"
                           />
@@ -591,7 +554,8 @@ export function MenuEditorModal({
                         >
                           {MENU_EDITOR_DETAILS_LABELS.dishReviseDetails}
                         </Text>
-                        <TextInput
+                        <FormTextInput
+                          size="sm"
                           value={currentVariation.type}
                           onChangeText={(text) =>
                             setCurrentVariation((previous) => ({
@@ -599,7 +563,7 @@ export function MenuEditorModal({
                               type: text,
                             }))
                           }
-                          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                          className={formTextInputSmClassName}
                           placeholder="BG"
                           placeholderTextColor="#94a3b8"
                         />
@@ -615,7 +579,8 @@ export function MenuEditorModal({
                         >
                           {MENU_EDITOR_DETAILS_LABELS.price}
                         </Text>
-                        <TextInput
+                        <FormTextInput
+                          size="sm"
                           value={currentVariation.price}
                           onChangeText={(text) => {
                             const normalized = normalizeAmountInput(text);
@@ -626,7 +591,7 @@ export function MenuEditorModal({
                               }));
                             }
                           }}
-                          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                          className={formTextInputSmClassName}
                           placeholder="1"
                           placeholderTextColor="#94a3b8"
                           keyboardType="decimal-pad"
@@ -784,7 +749,9 @@ export function MenuEditorModal({
             </View>
           </ScrollView>
         </KeyboardAvoidingView>
-      </View>
+        </View>
+        </SafeAreaView>
+      </SafeAreaProvider>
     </Modal>
   );
 }

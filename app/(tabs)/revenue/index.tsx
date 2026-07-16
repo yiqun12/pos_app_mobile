@@ -13,7 +13,8 @@ import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useStore } from "@/hooks/firestore/useStore";
 import { useResponsiveLayout } from "@/hooks/use-responsive-layout";
 import { Ionicons } from "@expo/vector-icons";
-import React, { useMemo, useState, useEffect } from "react";
+import { useFocusEffect } from "expo-router";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/context/auth";
 import { useStoreSelection } from "@/context/store";
@@ -55,6 +56,7 @@ import {
   type DocumentData,
   getDocs,
   limit,
+  onSnapshot,
   orderBy,
   query,
   type QueryConstraint,
@@ -225,6 +227,7 @@ export default function RevenueScreen() {
     tone: "info" | "success" | "error";
     message: string;
   } | null>(null);
+  const summaryRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const fetchRevenuePage = React.useCallback(async ({
     append = false,
@@ -317,15 +320,87 @@ export default function RevenueScreen() {
     }
   }, [businessDayWindow, currentStoreId, storeTimeZone, t, user]);
 
-  // Load from Firestore success_payment
+  const scheduleSummaryRefresh = useCallback(() => {
+    if (summaryRefreshTimerRef.current) {
+      clearTimeout(summaryRefreshTimerRef.current);
+    }
+    summaryRefreshTimerRef.current = setTimeout(() => {
+      void fetchRevenueSummary();
+    }, 250);
+  }, [fetchRevenueSummary]);
+
+  // Real-time order updates from Firestore success_payment
   useEffect(() => {
+    if (!user || !currentStoreId) {
+      setOrders([]);
+      setDashboardSummary(EMPTY_DASHBOARD_SUMMARY);
+      setLastOrderDoc(null);
+      setHasMoreOrders(false);
+      return;
+    }
+
     setOrders([]);
     setDashboardSummary(EMPTY_DASHBOARD_SUMMARY);
     setLastOrderDoc(null);
     setHasMoreOrders(false);
-    void fetchRevenuePage();
-    void fetchRevenueSummary();
-  }, [fetchRevenuePage, fetchRevenueSummary]);
+    setLoadingOrders(true);
+
+    const colRef = collection(
+      db,
+      "stripe_customers",
+      user.uid,
+      "TitleLogoNameContent",
+      currentStoreId,
+      "success_payment"
+    );
+    const revenueQuery = query(
+      colRef,
+      where("dateTime", ">=", businessDayWindow.start),
+      where("dateTime", "<=", businessDayWindow.end),
+      orderBy("dateTime", "desc"),
+      limit(REVENUE_PAGE_SIZE)
+    );
+
+    const unsubscribe = onSnapshot(
+      revenueQuery,
+      (snapshot) => {
+        const fetched = snapshot.docs.map((docSnap) =>
+          transformSuccessPaymentSummary(docSnap.id, docSnap.data())
+        );
+        setOrders(fetched);
+        setLastOrderDoc(snapshot.docs[snapshot.docs.length - 1] ?? null);
+        setHasMoreOrders(snapshot.docs.length >= REVENUE_PAGE_SIZE);
+        setLoadingOrders(false);
+        scheduleSummaryRefresh();
+      },
+      (err) => {
+        console.error("Error listening to success_payment:", err);
+        setOrders([]);
+        setLoadingOrders(false);
+        Alert.alert(t("common.error"), "Failed to load revenue orders");
+      }
+    );
+
+    return () => {
+      unsubscribe();
+      if (summaryRefreshTimerRef.current) {
+        clearTimeout(summaryRefreshTimerRef.current);
+      }
+    };
+  }, [
+    businessDayWindow,
+    currentStoreId,
+    scheduleSummaryRefresh,
+    t,
+    user,
+  ]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!user || !currentStoreId) return;
+      scheduleSummaryRefresh();
+    }, [currentStoreId, scheduleSummaryRefresh, user])
+  );
 
   const stats = dashboardSummary.stats;
   const total = stats.totalRevenue;
@@ -532,6 +607,15 @@ export default function RevenueScreen() {
         subtitle={headerSubtitle}
         rightElement={
           <View className="flex-row items-center gap-1">
+            <TouchableOpacity
+              onPress={() => void handleRefresh()}
+              disabled={refreshing}
+              className="h-10 w-10 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800"
+              accessibilityRole="button"
+              accessibilityLabel={t("common.refresh")}
+            >
+              <Ionicons name="refresh" size={20} color={colors.text} />
+            </TouchableOpacity>
             <TouchableOpacity
               onPress={() => setDateModalVisible(true)}
               className="h-10 w-10 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800"

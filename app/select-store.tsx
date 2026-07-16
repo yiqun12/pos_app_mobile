@@ -1,9 +1,10 @@
 import { Button } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/Header";
+import { LogoutConfirmModal } from "@/components/auth/LogoutConfirmModal";
 import { useAuth } from "@/context/auth";
 import { useStoreSelection } from "@/context/store";
 import { useRouter } from "expo-router";
-import React from "react";
+import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
@@ -18,7 +19,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 export default function SelectStoreScreen() {
   const router = useRouter();
   const { t } = useTranslation();
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
+  const [logoutConfirmVisible, setLogoutConfirmVisible] = useState(false);
+
+  const handleSignOut = () => {
+    setLogoutConfirmVisible(true);
+  };
   const { storeList, isLoading, error, currentStoreId, setCurrentStoreId, reloadStoreList } =
     useStoreSelection();
 
@@ -54,11 +60,17 @@ export default function SelectStoreScreen() {
           <Button label={t("common.retry")} onPress={reloadStoreList} />
           <Button
             label={t("common.signOut")}
-            onPress={logout}
+            onPress={handleSignOut}
             variant="outline"
             className="mt-3"
           />
         </View>
+        <LogoutConfirmModal
+          visible={logoutConfirmVisible}
+          isGuest={user?.isGuest ?? false}
+          onClose={() => setLogoutConfirmVisible(false)}
+          onConfirm={logout}
+        />
       </SafeAreaView>
     );
   }
@@ -80,9 +92,15 @@ export default function SelectStoreScreen() {
               icon="add"
               onPress={handleCreateStore}
             />
-            <Button label={t("common.signOut")} onPress={logout} variant="outline" />
+            <Button label={t("common.signOut")} onPress={handleSignOut} variant="outline" />
           </View>
         </View>
+        <LogoutConfirmModal
+          visible={logoutConfirmVisible}
+          isGuest={user?.isGuest ?? false}
+          onClose={() => setLogoutConfirmVisible(false)}
+          onConfirm={logout}
+        />
       </SafeAreaView>
     );
   }
@@ -118,6 +136,12 @@ export default function SelectStoreScreen() {
             </View>
           </TouchableOpacity>
         )}
+      />
+      <LogoutConfirmModal
+        visible={logoutConfirmVisible}
+        isGuest={user?.isGuest ?? false}
+        onClose={() => setLogoutConfirmVisible(false)}
+        onConfirm={logout}
       />
     </SafeAreaView>
   );

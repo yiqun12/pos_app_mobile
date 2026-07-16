@@ -1,3 +1,4 @@
+import { CenteredText } from "@/components/ui/CenteredText";
 import { useLicense } from "@/context/license";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
@@ -71,12 +72,12 @@ export function ActivationModal() {
                   <View className="mb-3 h-16 w-16 items-center justify-center rounded-2xl bg-amber-100 dark:bg-amber-900/30">
                     <Ionicons name="key" size={32} color="#f59e0b" />
                   </View>
-                  <Text className="text-xl font-bold text-slate-900 dark:text-white">
+                  <CenteredText className="text-xl font-bold text-slate-900 dark:text-white">
                     {t("license.activateLicense")}
-                  </Text>
-                  <Text className="mt-2 text-center text-sm text-slate-500 dark:text-slate-400">
+                  </CenteredText>
+                  <CenteredText className="mt-2 text-sm text-slate-500 dark:text-slate-400">
                     {t("license.activateSubtitle")}
-                  </Text>
+                  </CenteredText>
                 </View>
 
                 {/* Demo Mode Badge */}

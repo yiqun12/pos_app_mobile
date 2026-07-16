@@ -21,8 +21,11 @@
       "bundleIdentifier": "com.sevendollar.pos",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSLocationWhenInUseUsageDescription": "Allow 7Dollar POS to use your location to auto-fill your store address."
-      }
+        "NSLocationWhenInUseUsageDescription": "Allow 7Dollar POS to use your location to auto-fill your store address.",
+        "GIDClientID": "579212375301-e6a2sp8d5u5k0p5mf6mlbdhr6lmjdmpv.apps.googleusercontent.com",
+        "GIDServerClientID": "579212375301-m68l020er9v91lhg225cv1me5pm86tsi.apps.googleusercontent.com"
+      },
+      "googleServicesFile": "./GoogleService-Info.plist"
     },
     "android": {
       "package": "com.sevendollar.pos",
@@ -31,7 +34,7 @@
         "ACCESS_FINE_LOCATION"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -64,7 +67,7 @@
       [
         "@react-native-google-signin/google-signin",
         {
-          "iosUrlScheme": "com.googleusercontent.apps.579212375301-n82ud1df6tcj7m4209cav5a7k8aa20en"
+          "iosUrlScheme": "com.googleusercontent.apps.579212375301-e6a2sp8d5u5k0p5mf6mlbdhr6lmjdmpv"
         }
       ],
       [
@@ -102,7 +105,7 @@
       },
       "googleAuth": {
         "webClientId": "579212375301-m68l020er9v91lhg225cv1me5pm86tsi.apps.googleusercontent.com",
-        "iosClientId": "579212375301-n82ud1df6tcj7m4209cav5a7k8aa20en.apps.googleusercontent.com",
+        "iosClientId": "579212375301-e6a2sp8d5u5k0p5mf6mlbdhr6lmjdmpv.apps.googleusercontent.com",
         "androidClientId": "579212375301-n82ud1df6tcj7m4209cav5a7k8aa20en.apps.googleusercontent.com"
       }
     }

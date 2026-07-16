@@ -42,7 +42,7 @@ export function ScreenHeader({
       }}
       {...props}
     >
-      <View className="flex-row items-start justify-between gap-3">
+      <View className="flex-row items-center justify-between gap-3">
         <View className="min-w-0 flex-1 flex-row items-center gap-2">
           {showBackButton && !showCloseButton && (
             <TouchableOpacity
@@ -89,7 +89,7 @@ export function ScreenHeader({
             )}
           </View>
         </View>
-        <View className="max-w-[52%] shrink-0 flex-row items-center justify-end gap-2">
+        <View className="shrink-0 items-end justify-center">
           {rightElement}
         </View>
       </View>
