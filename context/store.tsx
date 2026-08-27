@@ -1,6 +1,10 @@
 import { useAuth } from "@/context/auth";
-import { createStore, subscribeStoreList } from "@/lib/firestore/repositories/store";
-import type { StoreSummary } from "@/lib/firestore/types";
+import {
+  createStore,
+  subscribeStore,
+  subscribeStoreList,
+} from "@/lib/firestore/repositories/store";
+import type { Store, StoreSummary } from "@/lib/firestore/types";
 import { GUEST_DEFAULT_STORE_INPUT } from "@/lib/pos/createStoreDefaults";
 import { resolveInitialStoreSelection } from "@/lib/pos/storeSelection";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -10,6 +14,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -25,17 +30,34 @@ interface StoreSelectionContextType {
   error: Error | null;
 }
 
+interface StoreDocumentContextType {
+  storeData: Store | null;
+  storeLoading: boolean;
+  storeError: Error | null;
+}
+
 const StoreSelectionContext = createContext<StoreSelectionContextType | undefined>(
+  undefined
+);
+const StoreDocumentContext = createContext<StoreDocumentContextType | undefined>(
   undefined
 );
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const { user, isAuthenticated } = useAuth();
+  const userUid = user?.uid ?? null;
+  const isGuest = user?.isGuest ?? false;
+
   const [storeList, setStoreList] = useState<StoreSummary[]>([]);
   const [currentStoreId, setCurrentStoreIdState] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const [storeData, setStoreData] = useState<Store | null>(null);
+  const [storeLoading, setStoreLoading] = useState(false);
+  const [storeError, setStoreError] = useState<Error | null>(null);
+
   const guestStoreBootstrapRef = useRef(false);
+  const storeListKeyRef = useRef("");
 
   const setCurrentStoreId = useCallback(async (id: string | null) => {
     setCurrentStoreIdState(id);
@@ -57,21 +79,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
 
-    if (isAuthenticated && user) {
+    if (isAuthenticated && userUid) {
       setIsLoading(true);
       setError(null);
 
       const unsub = subscribeStoreList(
-        user.uid,
+        userUid,
         (list) => {
           if (
             list.length === 0 &&
-            user.isGuest &&
+            isGuest &&
             !guestStoreBootstrapRef.current
           ) {
             guestStoreBootstrapRef.current = true;
             setIsLoading(true);
-            void createStore(user.uid, GUEST_DEFAULT_STORE_INPUT, [])
+            void createStore(userUid, GUEST_DEFAULT_STORE_INPUT, [])
               .then((storeId) => setCurrentStoreId(storeId))
               .catch((err) => {
                 guestStoreBootstrapRef.current = false;
@@ -83,7 +105,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           }
 
           void (async () => {
-            await applyStoreSelection(list);
+            const listKey = list.map((store) => store.id).join("|");
+            if (listKey !== storeListKeyRef.current) {
+              storeListKeyRef.current = listKey;
+              await applyStoreSelection(list);
+            }
             if (!active) return;
             setStoreList(list);
             setIsLoading(false);
@@ -107,27 +133,72 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
 
     guestStoreBootstrapRef.current = false;
+    storeListKeyRef.current = "";
     setStoreList([]);
     setCurrentStoreIdState(null);
+    setStoreData(null);
+    setStoreLoading(false);
+    setStoreError(null);
     AsyncStorage.removeItem(STORAGE_KEY).catch(() => {});
-  }, [isAuthenticated, user, setCurrentStoreId, applyStoreSelection]);
+  }, [isAuthenticated, userUid, isGuest, setCurrentStoreId, applyStoreSelection]);
+
+  useEffect(() => {
+    if (!userUid || !currentStoreId) {
+      setStoreData(null);
+      setStoreLoading(false);
+      setStoreError(null);
+      return;
+    }
+
+    setStoreLoading(true);
+    const unsub = subscribeStore(
+      userUid,
+      currentStoreId,
+      (data) => {
+        setStoreData(data);
+        setStoreLoading(false);
+        setStoreError(null);
+      },
+      (err) => {
+        setStoreData(null);
+        setStoreLoading(false);
+        setStoreError(err);
+      }
+    );
+
+    return unsub;
+  }, [userUid, currentStoreId]);
 
   const reloadStoreList = useCallback(async () => {
     // Dummy implementation as updates are realtime
   }, []);
 
+  const selectionValue = useMemo(
+    () => ({
+      storeList,
+      currentStoreId,
+      setCurrentStoreId,
+      reloadStoreList,
+      isLoading,
+      error,
+    }),
+    [storeList, currentStoreId, setCurrentStoreId, reloadStoreList, isLoading, error]
+  );
+
+  const documentValue = useMemo(
+    () => ({
+      storeData,
+      storeLoading,
+      storeError,
+    }),
+    [storeData, storeLoading, storeError]
+  );
+
   return (
-    <StoreSelectionContext.Provider
-      value={{
-        storeList,
-        currentStoreId,
-        setCurrentStoreId,
-        reloadStoreList,
-        isLoading,
-        error,
-      }}
-    >
-      {children}
+    <StoreSelectionContext.Provider value={selectionValue}>
+      <StoreDocumentContext.Provider value={documentValue}>
+        {children}
+      </StoreDocumentContext.Provider>
     </StoreSelectionContext.Provider>
   );
 }
@@ -135,5 +206,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 export function useStoreSelection() {
   const ctx = useContext(StoreSelectionContext);
   if (!ctx) throw new Error("useStoreSelection must be used within StoreProvider");
+  return ctx;
+}
+
+export function useStoreDocument() {
+  const ctx = useContext(StoreDocumentContext);
+  if (!ctx) throw new Error("useStoreDocument must be used within StoreProvider");
   return ctx;
 }

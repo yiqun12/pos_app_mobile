@@ -339,30 +339,52 @@ export function MenuProvider({ children }: { children: React.ReactNode }) {
     [commitMenu, menu]
   );
 
+  const contextValue = useMemo(
+    () => ({
+      categories,
+      items,
+      globalCustomizations,
+      globalCustomizationGroups,
+      loading,
+      error,
+      saving,
+      saveError,
+      addCategory,
+      updateCategory,
+      deleteCategory,
+      addItem,
+      updateItem,
+      deleteItem,
+      mergeScannedItems,
+      mergeScannedRawItems,
+      setGlobalCustomizations,
+      saveGlobalCustomizations,
+      refreshMenuData,
+    }),
+    [
+      categories,
+      items,
+      globalCustomizations,
+      globalCustomizationGroups,
+      loading,
+      error,
+      saving,
+      saveError,
+      addCategory,
+      updateCategory,
+      deleteCategory,
+      addItem,
+      updateItem,
+      deleteItem,
+      mergeScannedItems,
+      mergeScannedRawItems,
+      saveGlobalCustomizations,
+      refreshMenuData,
+    ]
+  );
+
   return (
-    <MenuContext.Provider
-      value={{
-        categories,
-        items,
-        globalCustomizations,
-        globalCustomizationGroups,
-        loading,
-        error,
-        saving,
-        saveError,
-        addCategory,
-        updateCategory,
-        deleteCategory,
-        addItem,
-        updateItem,
-        deleteItem,
-        mergeScannedItems,
-        mergeScannedRawItems,
-        setGlobalCustomizations,
-        saveGlobalCustomizations,
-        refreshMenuData,
-      }}
-    >
+    <MenuContext.Provider value={contextValue}>
       {children}
     </MenuContext.Provider>
   );

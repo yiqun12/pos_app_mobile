@@ -6,6 +6,7 @@ import {
   confirmPendingNotification,
   subscribePendingNotifications,
 } from "@/lib/firestore/repositories/notifications";
+import type { PendingNotificationOrder } from "@/lib/firestore/types";
 import { mapPendingOrdersToNotifications } from "@/lib/notifications/mapPendingOrders";
 import React, {
   createContext,
@@ -33,14 +34,17 @@ const NotificationsContext = createContext<NotificationsContextValue | null>(nul
 
 export function NotificationsProvider({ children }: PropsWithChildren) {
   const { user } = useAuth();
+  const userUid = user?.uid ?? null;
   const { currentStoreId } = useStoreSelection();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const [rawOrders, setRawOrders] = useState<PendingNotificationOrder[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
-    if (!user || !currentStoreId) {
+    if (!userUid || !currentStoreId) {
+      setRawOrders([]);
       setNotifications([]);
       setLoading(false);
       setError(null);
@@ -49,15 +53,16 @@ export function NotificationsProvider({ children }: PropsWithChildren) {
 
     setLoading(true);
     const unsubscribe = subscribePendingNotifications(
-      user.uid,
+      userUid,
       currentStoreId,
       (orders) => {
-        setNotifications(mapPendingOrdersToNotifications(orders, t));
+        setRawOrders(orders);
         setLoading(false);
         setError(null);
       },
       (err) => {
         console.error("Error loading pending notifications:", err);
+        setRawOrders([]);
         setNotifications([]);
         setLoading(false);
         setError(err);
@@ -65,7 +70,11 @@ export function NotificationsProvider({ children }: PropsWithChildren) {
     );
 
     return unsubscribe;
-  }, [user, currentStoreId, t, i18n.language]);
+  }, [userUid, currentStoreId]);
+
+  useEffect(() => {
+    setNotifications(mapPendingOrdersToNotifications(rawOrders, t));
+  }, [rawOrders, t]);
 
   const unreadCount = useMemo(
     () => notifications.filter((notification) => !notification.isRead).length,
@@ -74,20 +83,20 @@ export function NotificationsProvider({ children }: PropsWithChildren) {
 
   const markAsRead = useCallback(
     async (id: string) => {
-      if (!user || !currentStoreId) return;
-      await confirmPendingNotification(user.uid, currentStoreId, id);
+      if (!userUid || !currentStoreId) return;
+      await confirmPendingNotification(userUid, currentStoreId, id);
     },
-    [currentStoreId, user]
+    [currentStoreId, userUid]
   );
 
   const markAllAsRead = useCallback(async () => {
-    if (!user || !currentStoreId || notifications.length === 0) return;
+    if (!userUid || !currentStoreId || notifications.length === 0) return;
     await confirmAllPendingNotifications(
-      user.uid,
+      userUid,
       currentStoreId,
       notifications.map((notification) => notification.id)
     );
-  }, [currentStoreId, notifications, user]);
+  }, [currentStoreId, notifications, userUid]);
 
   const clearAll = useCallback(async () => {
     await markAllAsRead();

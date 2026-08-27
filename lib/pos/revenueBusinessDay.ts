@@ -188,6 +188,38 @@ export function formatBusinessDayLabel(
   return `${toDisplayDateTime(window.start)} - ${toDisplayDateTime(window.end)}`;
 }
 
+export type BusinessDayRangeDisplay = {
+  start: { date: string; time: string };
+  end: { date: string; time: string };
+};
+
+function splitDateTimeLabel(label: string): { date: string; time: string } {
+  const [date, time = ""] = label.split(" ");
+  return { date, time };
+}
+
+/** Split a business-day window into readable start/end parts for UI cards. */
+export function getBusinessDayRangeDisplay(
+  window: RevenueBusinessDayWindow,
+  timeZone?: string
+): BusinessDayRangeDisplay | null {
+  if (timeZone) {
+    const start = parseFirestoreUtcDateTime(window.start);
+    const end = parseFirestoreUtcDateTime(window.end);
+    if (start && end) {
+      return {
+        start: splitDateTimeLabel(formatDateTimeInZone(start, timeZone)),
+        end: splitDateTimeLabel(formatDateTimeInZone(end, timeZone)),
+      };
+    }
+  }
+
+  const fallbackStart = splitDateTimeLabel(toDisplayDateTime(window.start));
+  const fallbackEnd = splitDateTimeLabel(toDisplayDateTime(window.end));
+  if (!fallbackStart.date || !fallbackEnd.date) return null;
+  return { start: fallbackStart, end: fallbackEnd };
+}
+
 export type RevenueDatePreset =
   | "today"
   | "yesterday"

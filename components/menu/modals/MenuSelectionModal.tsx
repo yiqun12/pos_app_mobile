@@ -22,6 +22,11 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import {
+  SafeAreaProvider,
+  SafeAreaView,
+  initialWindowMetrics,
+} from "react-native-safe-area-context";
 import { ItemOptionsModal } from "./ItemOptionsModal";
 
 interface MenuSelectionModalProps {
@@ -172,11 +177,13 @@ export function MenuSelectionModal({
         visible={visible && !showOptionsModal}
         animationType="slide"
         presentationStyle="pageSheet"
+        statusBarTranslucent={false}
         onRequestClose={onClose}
       >
-        <View className="flex-1 bg-white dark:bg-slate-950">
+        <SafeAreaProvider initialMetrics={initialWindowMetrics} style={{ flex: 1 }}>
+          <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-white dark:bg-slate-950">
           {/* Header */}
-          <View className="flex-row items-center justify-between border-b border-slate-200 px-4 py-4 dark:border-slate-800">
+          <View className="flex-row items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-800">
             <Text
               style={{ fontSize: responsive.headingFontSize }}
               className="font-bold text-slate-900 dark:text-white"
@@ -317,6 +324,7 @@ export function MenuSelectionModal({
                 className="flex-1 px-4"
                 contentContainerStyle={{ paddingBottom: 40 }}
                 keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
               >
                 <View className="flex-row flex-wrap justify-between gap-y-4">
                   {filteredItems.map((item) => {
@@ -442,7 +450,8 @@ export function MenuSelectionModal({
               </ScrollView>
             </>
           )}
-          </View>
+          </SafeAreaView>
+        </SafeAreaProvider>
       </Modal>
 
       {/* Item Options Modal */}

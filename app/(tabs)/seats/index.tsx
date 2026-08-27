@@ -1,4 +1,9 @@
-﻿import { EditableSeat, SeatCanvasGrid, SeatsLegend, ViewOnlySeat } from "@/components/seats";
+﻿import {
+  EditableSeat,
+  SeatStaticWorldGrid,
+  SeatsLegend,
+  ViewOnlySeat,
+} from "@/components/seats";
 import { AddTableModal } from "@/components/seats/modals/AddTableModal";
 import { Button } from "@/components/ui/Button";
 import { CurrentStoreBadge } from "@/components/ui/CurrentStoreBadge";
@@ -11,20 +16,24 @@ import { useTableStatus } from "@/hooks/firestore/useTableStatus";
 import { saveSeatLayout } from "@/lib/firestore/repositories/store";
 import { MOCK_SEATS } from "@/lib/firestore/mocks";
 import type { Seat as FsSeat } from "@/lib/firestore/types";
+import { clampCanvasTransformWorklet } from "@/lib/pos/seatCanvasWorklets";
 import {
   generateSeatId,
   getSeatCanvasSize,
   computeCanvasFocusTransform,
   computeCanvasZoomAtPoint,
   findNonOverlappingPlacement,
+  clampCanvasTransform,
   SEAT_CANVAS_BACKGROUND,
+  SEAT_MAP_HEIGHT,
+  SEAT_MAP_WIDTH,
   snapSeatPosition,
   stripSeatForEditing,
 } from "@/lib/pos/seatLayout";
 import { useRouter } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, {
@@ -71,6 +80,7 @@ export default function SeatsScreen() {
     width: 0,
     height: 0,
   });
+
   const router = useRouter();
   const responsive = useResponsiveLayout();
   const { t } = useTranslation();
@@ -85,10 +95,34 @@ export default function SeatsScreen() {
   const focalX = useSharedValue(0);
   const focalY = useSharedValue(0);
   const isSeatDragging = useSharedValue(false);
+  const viewportWidth = useSharedValue(0);
+  const viewportHeight = useSharedValue(0);
 
-  const canvasSize = useMemo(
-    () => getSeatCanvasSize(containerLayout.width, containerLayout.height),
-    [containerLayout.width, containerLayout.height]
+  const canvasSize = useMemo(() => getSeatCanvasSize(), []);
+
+  useEffect(() => {
+    if (containerLayout.width <= 0 || containerLayout.height <= 0) return;
+
+    const clamped = clampCanvasTransform(
+      translateX.value,
+      translateY.value,
+      scale.value,
+      containerLayout.width,
+      containerLayout.height
+    );
+    translateX.value = clamped.translateX;
+    translateY.value = clamped.translateY;
+    savedTranslateX.value = clamped.translateX;
+    savedTranslateY.value = clamped.translateY;
+  }, [containerLayout.width, containerLayout.height]);
+
+  const handleViewportLayout = useCallback(
+    (width: number, height: number) => {
+      setContainerLayout({ width, height });
+      viewportWidth.value = width;
+      viewportHeight.value = height;
+    },
+    [viewportHeight, viewportWidth]
   );
 
   const displaySeats = isAdminMode ? editingSeats : seats;
@@ -267,6 +301,35 @@ export default function SeatsScreen() {
     );
   }, []);
 
+  const handleUpdateSize = useCallback(
+    (
+      id: string,
+      size: { width: number; height: number; radius?: number }
+    ) => {
+      setEditingSeats((prev) =>
+        prev.map((seat) => {
+          if (seat.id !== id) return seat;
+          if (seat.type === "circle") {
+            const radius = size.radius ?? size.width / 2;
+            const diameter = radius * 2;
+            return {
+              ...seat,
+              radius,
+              width: diameter,
+              height: diameter,
+            };
+          }
+          return {
+            ...seat,
+            width: size.width,
+            height: size.height,
+          };
+        })
+      );
+    },
+    []
+  );
+
   const openAddTableModal = (shape: "rect" | "circle") => {
     setPendingTableShape(shape);
     setAddTableModalVisible(true);
@@ -312,51 +375,112 @@ export default function SeatsScreen() {
     focusOnSeat(nextSeat);
   };
 
-  const panGesture = Gesture.Pan()
-    .minDistance(isAdminMode ? 12 : 0)
-    .activateAfterLongPress(isAdminMode ? 320 : 0)
-    .onStart(() => {
+  const panGesture = useMemo(() => {
+    const applyPan = (event: { translationX: number; translationY: number }) => {
+      "worklet";
       if (isSeatDragging.value) return;
-      savedTranslateX.value = translateX.value;
-      savedTranslateY.value = translateY.value;
-    })
-    .onUpdate((event) => {
-      if (isSeatDragging.value) return;
-      translateX.value = savedTranslateX.value + event.translationX;
-      translateY.value = savedTranslateY.value + event.translationY;
-    })
-    .onEnd(() => {
-      if (isSeatDragging.value) return;
-      savedTranslateX.value = translateX.value;
-      savedTranslateY.value = translateY.value;
-    });
-
-  const pinchGesture = Gesture.Pinch()
-    .onStart((event) => {
-      savedScale.value = scale.value;
-      focalX.value = event.focalX;
-      focalY.value = event.focalY;
-    })
-    .onUpdate((event) => {
-      const newScale = Math.min(
-        Math.max(savedScale.value * event.scale, MIN_SCALE),
-        MAX_SCALE
+      if (viewportWidth.value <= 0 || viewportHeight.value <= 0) return;
+      const clamped = clampCanvasTransformWorklet(
+        savedTranslateX.value + event.translationX,
+        savedTranslateY.value + event.translationY,
+        scale.value,
+        viewportWidth.value,
+        viewportHeight.value
       );
+      translateX.value = clamped.translateX;
+      translateY.value = clamped.translateY;
+    };
 
-      const scaleDiff = newScale / savedScale.value;
-      const focalOffsetX = focalX.value - containerLayout.width / 2;
-      const focalOffsetY = focalY.value - containerLayout.height / 2;
+    const commitPan = () => {
+      "worklet";
+      if (isSeatDragging.value) return;
+      if (viewportWidth.value <= 0 || viewportHeight.value <= 0) return;
+      const clamped = clampCanvasTransformWorklet(
+        translateX.value,
+        translateY.value,
+        scale.value,
+        viewportWidth.value,
+        viewportHeight.value
+      );
+      translateX.value = clamped.translateX;
+      translateY.value = clamped.translateY;
+      savedTranslateX.value = clamped.translateX;
+      savedTranslateY.value = clamped.translateY;
+    };
 
-      translateX.value = savedTranslateX.value - focalOffsetX * (scaleDiff - 1);
-      translateY.value = savedTranslateY.value - focalOffsetY * (scaleDiff - 1);
+    const oneFingerPan = Gesture.Pan()
+      .maxPointers(1)
+      .minDistance(isAdminMode ? 10 : 0)
+      .onStart(() => {
+        if (isSeatDragging.value) return;
+        savedTranslateX.value = translateX.value;
+        savedTranslateY.value = translateY.value;
+      })
+      .onUpdate(applyPan)
+      .onEnd(commitPan);
 
-      scale.value = newScale;
-    })
-    .onEnd(() => {
-      savedScale.value = scale.value;
-      savedTranslateX.value = translateX.value;
-      savedTranslateY.value = translateY.value;
-    });
+    const twoFingerPan = Gesture.Pan()
+      .minPointers(2)
+      .maxPointers(2)
+      .onStart(() => {
+        if (isSeatDragging.value) return;
+        savedTranslateX.value = translateX.value;
+        savedTranslateY.value = translateY.value;
+      })
+      .onUpdate(applyPan)
+      .onEnd(commitPan);
+
+    if (isAdminMode) {
+      return Gesture.Simultaneous(twoFingerPan, oneFingerPan);
+    }
+
+    return oneFingerPan;
+  }, [isAdminMode]);
+
+  const pinchGesture = useMemo(
+    () =>
+      Gesture.Pinch()
+        .onStart((event) => {
+          savedScale.value = scale.value;
+          focalX.value = event.focalX;
+          focalY.value = event.focalY;
+        })
+        .onUpdate((event) => {
+          if (viewportWidth.value <= 0 || viewportHeight.value <= 0) return;
+
+          const newScale = Math.min(
+            Math.max(savedScale.value * event.scale, MIN_SCALE),
+            MAX_SCALE
+          );
+
+          const scaleDiff = newScale / savedScale.value;
+          const focalOffsetX = focalX.value - viewportWidth.value / 2;
+          const focalOffsetY = focalY.value - viewportHeight.value / 2;
+
+          const clamped = clampCanvasTransformWorklet(
+            savedTranslateX.value - focalOffsetX * (scaleDiff - 1),
+            savedTranslateY.value - focalOffsetY * (scaleDiff - 1),
+            newScale,
+            viewportWidth.value,
+            viewportHeight.value
+          );
+
+          scale.value = newScale;
+          translateX.value = clamped.translateX;
+          translateY.value = clamped.translateY;
+        })
+        .onEnd(() => {
+          savedScale.value = scale.value;
+          savedTranslateX.value = translateX.value;
+          savedTranslateY.value = translateY.value;
+        }),
+    []
+  );
+
+  const canvasGestures = useMemo(
+    () => Gesture.Simultaneous(pinchGesture, panGesture),
+    [panGesture, pinchGesture]
+  );
 
   const animatedCanvasStyle = useAnimatedStyle(() => {
     return {
@@ -470,15 +594,22 @@ export default function SeatsScreen() {
     <GestureHandlerRootView className="flex-1 bg-slate-50 dark:bg-slate-950">
       <ScreenHeader
         title={t("seats.headerTitle")}
-        subtitle={t("seats.headerSubtitle")}
+        subtitle={
+          isAdminMode ? t("seats.admin.subtitle") : t("seats.headerSubtitle")
+        }
+        compact={isAdminMode}
         rightElement={<CurrentStoreBadge expanded />}
       >
         {renderToolbar()}
       </ScreenHeader>
 
       <View
-        className="relative m-4 flex-1 overflow-hidden rounded-2xl border border-slate-200 shadow-sm dark:border-slate-800"
-        onLayout={(e) => setContainerLayout(e.nativeEvent.layout)}
+        className="relative m-4 flex-1 overflow-hidden rounded-2xl shadow-sm dark:border-slate-800"
+        style={{ backgroundColor: SEAT_CANVAS_BACKGROUND }}
+        onLayout={(e) => {
+          const { width, height } = e.nativeEvent.layout;
+          handleViewportLayout(width, height);
+        }}
       >
         {layoutLoading ? (
           <View className="flex-1 items-center justify-center">
@@ -486,55 +617,42 @@ export default function SeatsScreen() {
             <Text className="mt-4 text-slate-500">{t("seats.loadingSeats")}</Text>
           </View>
         ) : (
-          <Animated.View
-            style={[
-              {
-                width: canvasSize.width,
-                height: canvasSize.height,
-                backgroundColor: SEAT_CANVAS_BACKGROUND,
-              },
-              animatedCanvasStyle,
-            ]}
-          >
-            <GestureDetector gesture={pinchGesture}>
-              <View
-                style={{
-                  width: canvasSize.width,
-                  height: canvasSize.height,
-                }}
+          <GestureDetector gesture={canvasGestures}>
+            <View style={{ flex: 1 }}>
+              <Animated.View
+                style={[
+                  {
+                    width: SEAT_MAP_WIDTH,
+                    height: SEAT_MAP_HEIGHT,
+                  },
+                  animatedCanvasStyle,
+                ]}
+                renderToHardwareTextureAndroid={false}
               >
-                <GestureDetector gesture={panGesture}>
-                  <View style={StyleSheet.absoluteFill}>
-                    {containerLayout.width > 0 && (
-                      <SeatCanvasGrid width={canvasSize.width} height={canvasSize.height} />
-                    )}
-                  </View>
-                </GestureDetector>
-                {containerLayout.width > 0 &&
-                  displaySeats.map((seat) =>
-                    isAdminMode ? (
-                      <EditableSeat
-                        key={seat.id}
-                        seat={seat}
-                        isSelected={selectedSeatId === seat.id}
-                        onUpdatePosition={handleUpdatePosition}
-                        onSelect={handleSeatPress}
-                        containerWidth={canvasSize.width}
-                        containerHeight={canvasSize.height}
-                        canvasScale={scale}
-                        isSeatDragging={isSeatDragging}
-                      />
-                    ) : (
-                      <ViewOnlySeat
-                        key={seat.id}
-                        seat={{ ...seat, status: seat.status ?? "vacant" }}
-                        onPress={handleSeatPress}
-                      />
-                    )
-                  )}
-              </View>
-            </GestureDetector>
-          </Animated.View>
+                <SeatStaticWorldGrid />
+                {displaySeats.map((seat) =>
+                  isAdminMode ? (
+                    <EditableSeat
+                      key={seat.id}
+                      seat={seat}
+                      isSelected={selectedSeatId === seat.id}
+                      onUpdatePosition={handleUpdatePosition}
+                      onUpdateSize={handleUpdateSize}
+                      onSelect={handleSeatPress}
+                      canvasScale={scale}
+                      isSeatDragging={isSeatDragging}
+                    />
+                  ) : (
+                    <ViewOnlySeat
+                      key={seat.id}
+                      seat={{ ...seat, status: seat.status ?? "vacant" }}
+                      onPress={handleSeatPress}
+                    />
+                  )
+                )}
+              </Animated.View>
+            </View>
+          </GestureDetector>
         )}
         {!layoutLoading && (
           <View

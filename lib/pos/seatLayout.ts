@@ -6,6 +6,27 @@ export const SEAT_GRID_SIZE = 30;
 export const SEAT_GRID_SNAP = SEAT_GRID_SIZE / 2;
 export const SEAT_CANVAS_BACKGROUND = "#f8f8f8";
 export const SEAT_GRID_LINE_COLOR = "#ebebeb";
+/** Fixed floor-plan bounds for this app version (expand later via map settings). */
+export const SEAT_MAP_WIDTH = 1200;
+export const SEAT_MAP_HEIGHT = 900;
+
+function buildWorldGridPath(width: number, height: number): string {
+  const segments: string[] = [];
+  for (let x = 0; x <= width; x += SEAT_GRID_SIZE) {
+    segments.push(`M${x} 0 L${x} ${height}`);
+  }
+  for (let y = 0; y <= height; y += SEAT_GRID_SIZE) {
+    segments.push(`M0 ${y} L${width} ${y}`);
+  }
+  return segments.join(" ");
+}
+
+export const SEAT_WORLD_GRID_PATH = buildWorldGridPath(
+  SEAT_MAP_WIDTH,
+  SEAT_MAP_HEIGHT
+);
+export const SEAT_MIN_TABLE_SIZE = SEAT_GRID_SIZE;
+export const SEAT_MAX_TABLE_SIZE = 240;
 
 export function snapToSeatGrid(value: number): number {
   "worklet";
@@ -19,14 +40,110 @@ export function snapSeatPosition(x: number, y: number): { x: number; y: number }
   };
 }
 
-export function getSeatCanvasSize(viewportWidth: number, viewportHeight: number): {
+export function getSeatCanvasSize(
+  _viewportWidth?: number,
+  _viewportHeight?: number
+): {
   width: number;
   height: number;
 } {
   return {
-    width: Math.max(viewportWidth * 3, 1800),
-    height: Math.max(viewportHeight * 3, 1800),
+    width: SEAT_MAP_WIDTH,
+    height: SEAT_MAP_HEIGHT,
   };
+}
+
+/** Keep the viewport inside the fixed map while panning/zooming (JS thread). */
+export function clampCanvasTransform(
+  translateX: number,
+  translateY: number,
+  scale: number,
+  viewportWidth: number,
+  viewportHeight: number,
+  mapWidth: number = SEAT_MAP_WIDTH,
+  mapHeight: number = SEAT_MAP_HEIGHT
+): { translateX: number; translateY: number } {
+  if (viewportWidth <= 0 || viewportHeight <= 0 || scale <= 0) {
+    return { translateX, translateY };
+  }
+
+  const halfMapW = mapWidth / 2;
+  const halfMapH = mapHeight / 2;
+
+  const minTranslateX = viewportWidth - halfMapW * (scale + 1);
+  const maxTranslateX = halfMapW * (1 - scale);
+  const minTranslateY = viewportHeight - halfMapH * (scale + 1);
+  const maxTranslateY = halfMapH * (1 - scale);
+
+  const loX = Math.min(minTranslateX, maxTranslateX);
+  const hiX = Math.max(minTranslateX, maxTranslateX);
+  const loY = Math.min(minTranslateY, maxTranslateY);
+  const hiY = Math.max(minTranslateY, maxTranslateY);
+
+  return {
+    translateX: Math.min(Math.max(translateX, loX), hiX),
+    translateY: Math.min(Math.max(translateY, loY), hiY),
+  };
+}
+
+/** Screen-space grid lines for an infinite world grid (viewport-fixed, transform-aware). */
+export function computeViewportGridLines(
+  viewportWidth: number,
+  viewportHeight: number,
+  translateX: number,
+  translateY: number,
+  scale: number,
+  canvasWidth: number,
+  canvasHeight: number,
+  gridSize: number = SEAT_GRID_SIZE
+): { vertical: number[]; horizontal: number[] } {
+  if (
+    viewportWidth <= 0 ||
+    viewportHeight <= 0 ||
+    canvasWidth <= 0 ||
+    canvasHeight <= 0 ||
+    scale <= 0
+  ) {
+    return { vertical: [], horizontal: [] };
+  }
+
+  const cx = canvasWidth / 2;
+  const cy = canvasHeight / 2;
+
+  const worldXFromScreen = (screenX: number) => cx + (screenX - translateX - cx) / scale;
+  const worldYFromScreen = (screenY: number) => cy + (screenY - translateY - cy) / scale;
+  const screenXFromWorld = (worldX: number) => translateX + cx + (worldX - cx) * scale;
+  const screenYFromWorld = (worldY: number) => translateY + cy + (worldY - cy) * scale;
+
+  const worldLeft = worldXFromScreen(0);
+  const worldRight = worldXFromScreen(viewportWidth);
+  const worldTop = worldYFromScreen(0);
+  const worldBottom = worldYFromScreen(viewportHeight);
+
+  const minWorldX = Math.min(worldLeft, worldRight);
+  const maxWorldX = Math.max(worldLeft, worldRight);
+  const minWorldY = Math.min(worldTop, worldBottom);
+  const maxWorldY = Math.max(worldTop, worldBottom);
+
+  const vertical: number[] = [];
+  const startWorldX = Math.floor(minWorldX / gridSize) * gridSize;
+  for (let worldX = startWorldX; worldX <= maxWorldX + gridSize; worldX += gridSize) {
+    const screenX = screenXFromWorld(worldX);
+    if (screenX >= -gridSize && screenX <= viewportWidth + gridSize) {
+      vertical.push(screenX);
+    }
+  }
+
+  const horizontal: number[] = [];
+  const startWorldY = Math.floor(minWorldY / gridSize) * gridSize;
+  for (let worldY = startWorldY; worldY <= maxWorldY + gridSize; worldY += gridSize) {
+    const screenY = screenYFromWorld(worldY);
+    if (screenY >= -gridSize && screenY <= viewportHeight + gridSize) {
+      horizontal.push(screenY);
+    }
+  }
+
+  return { vertical, horizontal };
 }
 
 export function generateSeatId(): string {
@@ -132,12 +249,6 @@ export function findNonOverlappingPlacement(
     );
   };
 
-  const inBounds = (x: number, y: number) =>
-    x >= 0 &&
-    y >= 0 &&
-    x + newSeatSize.width <= canvasWidth &&
-    y + newSeatSize.height <= canvasHeight;
-
   if (existingSeats.length === 0) {
     return snapSeatPosition(30, 30);
   }
@@ -171,7 +282,16 @@ export function findNonOverlappingPlacement(
           refCenterY - newSeatSize.height / 2 + dy * SEAT_PLACEMENT_STEP;
         const { x, y } = snapSeatPosition(rawX, rawY);
 
-        if (!inBounds(x, y) || overlapsAny(x, y)) continue;
+        if (
+          x < 0 ||
+          y < 0 ||
+          x + newSeatSize.width > canvasWidth ||
+          y + newSeatSize.height > canvasHeight
+        ) {
+          continue;
+        }
+
+        if (overlapsAny(x, y)) continue;
 
         const centerX = x + newSeatSize.width / 2;
         const centerY = y + newSeatSize.height / 2;
@@ -186,13 +306,6 @@ export function findNonOverlappingPlacement(
     if (candidates.length > 0) {
       candidates.sort((a, b) => a.dist - b.dist);
       return { x: candidates[0].x, y: candidates[0].y };
-    }
-  }
-
-  for (let y = 30; y + newSeatSize.height <= canvasHeight; y += SEAT_GRID_SNAP) {
-    for (let x = 30; x + newSeatSize.width <= canvasWidth; x += SEAT_GRID_SNAP) {
-      const snapped = snapSeatPosition(x, y);
-      if (!overlapsAny(snapped.x, snapped.y)) return snapped;
     }
   }
 
@@ -237,15 +350,17 @@ export function computeCanvasZoomAtPoint({
   let translateY =
     currentTranslateY + (currentScale - nextScale) * (anchorY - halfCanvasH);
 
-  const minTranslateX = viewportWidth - halfCanvasW * (1 + nextScale);
-  const maxTranslateX = -halfCanvasW * (1 - nextScale);
-  const minTranslateY = viewportHeight - halfCanvasH * (1 + nextScale);
-  const maxTranslateY = -halfCanvasH * (1 - nextScale);
+  const clamped = clampCanvasTransform(
+    translateX,
+    translateY,
+    nextScale,
+    viewportWidth,
+    viewportHeight,
+    canvasWidth,
+    canvasHeight
+  );
 
-  translateX = Math.max(minTranslateX, Math.min(maxTranslateX, translateX));
-  translateY = Math.max(minTranslateY, Math.min(maxTranslateY, translateY));
-
-  return { translateX, translateY, scale: nextScale };
+  return { ...clamped, scale: nextScale };
 }
 
 type CanvasFocusInput = {
@@ -288,13 +403,15 @@ export function computeCanvasFocusTransform({
   let translateY =
     viewportHeight / 2 - scale * seatCenterY + halfCanvasH * (scale - 1);
 
-  const minTranslateX = viewportWidth - halfCanvasW * (1 + scale);
-  const maxTranslateX = -halfCanvasW * (1 - scale);
-  const minTranslateY = viewportHeight - halfCanvasH * (1 + scale);
-  const maxTranslateY = -halfCanvasH * (1 - scale);
+  const clamped = clampCanvasTransform(
+    translateX,
+    translateY,
+    scale,
+    viewportWidth,
+    viewportHeight,
+    canvasWidth,
+    canvasHeight
+  );
 
-  translateX = Math.max(minTranslateX, Math.min(maxTranslateX, translateX));
-  translateY = Math.max(minTranslateY, Math.min(maxTranslateY, translateY));
-
-  return { translateX, translateY, scale };
+  return { ...clamped, scale };
 }

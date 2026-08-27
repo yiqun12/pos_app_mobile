@@ -9,6 +9,8 @@ import { Text, TouchableOpacity, View, ViewProps } from "react-native";
 interface ScreenHeaderProps extends ViewProps {
   title: string;
   subtitle?: string;
+  /** Tighter padding + smaller subtitle for list screens. */
+  compact?: boolean;
   rightElement?: React.ReactNode;
   showBackButton?: boolean;
   showCloseButton?: boolean;
@@ -17,6 +19,7 @@ interface ScreenHeaderProps extends ViewProps {
 export function ScreenHeader({
   title,
   subtitle,
+  compact = false,
   rightElement,
   showBackButton = false,
   showCloseButton = false,
@@ -29,7 +32,16 @@ export function ScreenHeader({
   const colorScheme = useColorScheme();
   const iconColor = Colors[colorScheme ?? "light"].text;
   const headerPadding = responsive.isTablet ? responsive.baseSpacing : 16;
-  const headerGap = responsive.isTablet ? responsive.smallSpacing : 10;
+  const headerGap = compact
+    ? responsive.isTablet
+      ? 6
+      : 4
+    : responsive.isTablet
+      ? responsive.smallSpacing
+      : 10;
+  const verticalPadding = compact
+    ? Math.max(10, Math.round(headerPadding * 0.65))
+    : headerPadding;
   const backButtonSize = responsive.isTablet ? 24 : 22;
 
   return (
@@ -38,7 +50,7 @@ export function ScreenHeader({
       style={{
         gap: headerGap,
         paddingHorizontal: headerPadding,
-        paddingVertical: headerPadding,
+        paddingVertical: verticalPadding,
       }}
       {...props}
     >
@@ -79,8 +91,13 @@ export function ScreenHeader({
             </Text>
             {subtitle && (
               <Text
+                numberOfLines={1}
+                ellipsizeMode="tail"
                 style={{
-                  fontSize: responsive.subheadingFontSize,
+                  fontSize: compact
+                    ? responsive.captionFontSize
+                    : responsive.subheadingFontSize,
+                  marginTop: compact ? 2 : 0,
                 }}
                 className="text-slate-500 dark:text-slate-400"
               >

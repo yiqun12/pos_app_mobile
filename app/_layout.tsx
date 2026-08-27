@@ -5,7 +5,7 @@ import "@/lib/i18n";
 import {
   DarkTheme,
   DefaultTheme,
-  ThemeProvider,
+  ThemeProvider as NavigationThemeProvider,
 } from "@react-navigation/native";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -25,14 +25,14 @@ LogBox.ignoreLogs([
 
 // 1. 引入我们刚才写的 AI 组件
 // 注意：如果报错找不到文件，请检查文件名是否是 AIChat.tsx
-import AIChat from "@/components/AIChat";
+import LazyAIChat from "@/components/LazyAIChat";
 
 import { ActivationModal } from "@/components/license";
 import { OtaUpdateModal } from "@/components/updates";
 import { AuthProvider } from "@/context/auth";
 import { LanguageProvider } from "@/context/language";
 import { LicenseProvider } from "@/context/license";
-import { MenuProvider } from "@/context/menu";
+import { ThemeProvider } from "@/context/theme";
 import { NotificationsProvider } from "@/context/notifications";
 import { OtaUpdateProvider } from "@/context/ota-update";
 import { StoreProvider } from "@/context/store";
@@ -49,6 +49,16 @@ function RouteGuard() {
 }
 
 export default function RootLayout() {
+  return (
+    <SafeAreaProvider initialMetrics={initialWindowMetrics} style={{ flex: 1 }}>
+      <ThemeProvider>
+        <RootLayoutContent />
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+}
+
+function RootLayoutContent() {
   const colorScheme = useColorScheme();
 
   useEffect(() => {
@@ -66,14 +76,12 @@ export default function RootLayout() {
   }, []);
 
   return (
-    <SafeAreaProvider initialMetrics={initialWindowMetrics} style={{ flex: 1 }}>
-      <AuthProvider>
-        <StoreProvider>
-          <LanguageProvider>
-            <LicenseProvider>
-              <MenuProvider>
-                <NotificationsProvider>
-                <ThemeProvider
+    <AuthProvider>
+      <StoreProvider>
+        <LanguageProvider>
+          <LicenseProvider>
+              <NotificationsProvider>
+                <NavigationThemeProvider
                   value={colorScheme === "dark" ? DarkTheme : DefaultTheme}
                 >
                   <OtaUpdateProvider>
@@ -83,7 +91,7 @@ export default function RootLayout() {
                       <Stack.Screen name="(auth)" />
                       <Stack.Screen name="(tabs)" />
                       <Stack.Screen name="select-store" />
-                      <Stack.Screen name="pickup/new" />
+                      <Stack.Screen name="pickup" />
                       <Stack.Screen
                         name="orders/[id]"
                         options={{ presentation: "modal" }}
@@ -96,17 +104,15 @@ export default function RootLayout() {
                     <OtaUpdateModal />
 
                     {/* === 2. AI 悬浮球在这里！(全剧置顶) === */}
-                    <AIChat />
+                    <LazyAIChat />
 
-                    <StatusBar style="auto" />
+                    <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
                   </OtaUpdateProvider>
-                </ThemeProvider>
-                </NotificationsProvider>
-              </MenuProvider>
-            </LicenseProvider>
-          </LanguageProvider>
-        </StoreProvider>
-      </AuthProvider>
-    </SafeAreaProvider>
+                </NavigationThemeProvider>
+              </NotificationsProvider>
+          </LicenseProvider>
+        </LanguageProvider>
+      </StoreProvider>
+    </AuthProvider>
   );
 }

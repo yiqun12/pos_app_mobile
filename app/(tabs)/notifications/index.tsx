@@ -8,11 +8,10 @@ import { CenteredText } from "@/components/ui/CenteredText";
 import { Colors } from "@/constants/theme";
 import { useNotifications } from "@/context/notifications";
 import { useColorScheme } from "@/hooks/use-color-scheme";
-import { useSeats } from "@/hooks/firestore/useSeats";
 import { useResponsiveLayout } from "@/hooks/use-responsive-layout";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
@@ -41,7 +40,6 @@ export default function NotificationsScreen() {
     clearAll,
     refresh,
   } = useNotifications();
-  const { data: seatLayout } = useSeats();
   const isTablet = responsive.isTablet;
   const filterLabelSize = isTablet ? 17 : 14;
   const filterCountSize = isTablet ? 15 : 12;
@@ -61,10 +59,27 @@ export default function NotificationsScreen() {
   const [activeFilter, setActiveFilter] = useState<FilterType>("all");
   const [refreshing, setRefreshing] = useState(false);
 
-  const filteredNotifications =
-    activeFilter === "all"
-      ? notifications
-      : notifications.filter((n) => n.type === activeFilter);
+  const filteredNotifications = useMemo(
+    () =>
+      activeFilter === "all"
+        ? notifications
+        : notifications.filter((n) => n.type === activeFilter),
+    [activeFilter, notifications]
+  );
+
+  const filterCounts = useMemo(() => {
+    const counts: Record<FilterType, number> = {
+      all: notifications.length,
+      order: 0,
+      payment: 0,
+      alert: 0,
+      system: 0,
+    };
+    for (const notification of notifications) {
+      counts[notification.type] += 1;
+    }
+    return counts;
+  }, [notifications]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -72,26 +87,33 @@ export default function NotificationsScreen() {
     setRefreshing(false);
   };
 
-  const handleNotificationPress = async (notification: Notification) => {
-    try {
-      await markAsRead(notification.id);
-    } catch {
-      Alert.alert(t("common.error"), t("notifications.confirmFailed"));
-      return;
-    }
-
-    if (notification.tableName && seatLayout?.tables?.length) {
-      const seat = seatLayout.tables.find((table) => table.name === notification.tableName);
-      if (seat) {
-        router.push(`/(tabs)/seats/${seat.id}`);
+  const handleNotificationPress = useCallback(
+    async (notification: Notification) => {
+      try {
+        await markAsRead(notification.id);
+      } catch {
+        Alert.alert(t("common.error"), t("notifications.confirmFailed"));
         return;
       }
-    }
 
-    if (notification.type === "order" && notification.orderId) {
-      router.push(`/orders/${notification.orderId}`);
-    }
-  };
+      if (notification.tableName) {
+        router.push(`/(tabs)/seats/${encodeURIComponent(notification.tableName)}`);
+        return;
+      }
+
+      if (notification.type === "order" && notification.orderId) {
+        router.push(`/orders/${notification.orderId}`);
+      }
+    },
+    [markAsRead, router, t]
+  );
+
+  const renderNotificationItem = useCallback(
+    ({ item }: { item: Notification }) => (
+      <NotificationCard notification={item} onPress={handleNotificationPress} />
+    ),
+    [handleNotificationPress]
+  );
 
   const handleMarkAllRead = async () => {
     try {
@@ -157,8 +179,8 @@ export default function NotificationsScreen() {
             const isActive = activeFilter === item.key;
             const count =
               item.key === "all"
-                ? notifications.length
-                : notifications.filter((n) => n.type === item.key).length;
+                ? filterCounts.all
+                : filterCounts[item.key];
 
             return (
               <TouchableOpacity
@@ -199,9 +221,7 @@ export default function NotificationsScreen() {
 
       <FlatList
         data={filteredNotifications}
-        renderItem={({ item }) => (
-          <NotificationCard notification={item} onPress={handleNotificationPress} />
-        )}
+        renderItem={renderNotificationItem}
         keyExtractor={(item) => item.id}
         contentContainerStyle={{
           padding: responsive.mediumSpacing,

@@ -14,11 +14,13 @@ interface ViewOnlySeatProps {
  * No drag, resize, rotate, or edit functionality
  * Only displays seat info and handles press navigation
  */
-export const ViewOnlySeat: React.FC<ViewOnlySeatProps> = ({ seat, onPress }) => {
+export const ViewOnlySeat = React.memo(function ViewOnlySeat({
+  seat,
+  onPress,
+}: ViewOnlySeatProps) {
   const responsive = useResponsiveLayout();
   const { t } = useTranslation();
-  
-  // Use seat dimensions from Firebase if available, otherwise fall back to responsive default
+
   const seatWidth = seat.width || responsive.seatSize;
   const seatHeight = seat.height || responsive.seatSize;
   const minSide = Math.min(seatWidth, seatHeight);
@@ -30,6 +32,7 @@ export const ViewOnlySeat: React.FC<ViewOnlySeatProps> = ({ seat, onPress }) => 
   const statusFontSize = Math.round(clamp(minSide * 0.19, 9, responsive.isTablet ? 12 : 10));
   const showStatusText = minSide >= 62;
   const nameLineHeight = Math.round(nameFontSize * 1.12);
+  const hasItems = (seat.itemCount ?? 0) > 0;
 
   const getStatusStyles = (status: string) => {
     switch (status) {
@@ -82,7 +85,7 @@ export const ViewOnlySeat: React.FC<ViewOnlySeatProps> = ({ seat, onPress }) => 
           height: "100%",
           alignItems: "center",
           justifyContent: "center",
-          borderWidth: 1, // Thinner border for cleaner look
+          borderWidth: 1,
           backgroundColor: seatStyle.backgroundColor,
           borderColor: seatStyle.borderColor,
         }}
@@ -102,21 +105,7 @@ export const ViewOnlySeat: React.FC<ViewOnlySeatProps> = ({ seat, onPress }) => 
         >
           {seat.name}
         </Text>
-        {showStatusText && seat.itemCount ? (
-          <Text
-            style={{
-              fontSize: statusFontSize,
-              marginTop: minSide < 72 ? 2 : responsive.isTablet ? 6 : 4,
-              maxWidth: "100%",
-              paddingHorizontal: 2,
-            }}
-            className="text-slate-200"
-            numberOfLines={1}
-            ellipsizeMode="tail"
-          >
-            ×{seat.itemCount}
-          </Text>
-        ) : showStatusText ? (
+        {showStatusText && !hasItems ? (
           <Text
             style={{
               fontSize: statusFontSize,
@@ -128,10 +117,35 @@ export const ViewOnlySeat: React.FC<ViewOnlySeatProps> = ({ seat, onPress }) => 
             numberOfLines={1}
             ellipsizeMode="tail"
           >
-            {statusLabelMap[seat.status]}
+            {statusLabelMap[seat.status ?? "vacant"]}
           </Text>
         ) : null}
       </TouchableOpacity>
+
+      {hasItems ? (
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            top: 3,
+            right: 3,
+            minWidth: 18,
+            height: 18,
+            borderRadius: 9,
+            paddingHorizontal: 4,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: "rgba(255,255,255,0.92)",
+          }}
+        >
+          <Text
+            style={{ fontSize: 10, lineHeight: 12 }}
+            className="font-bold text-slate-900"
+          >
+            ×{seat.itemCount}
+          </Text>
+        </View>
+      ) : null}
     </View>
   );
-};
+});

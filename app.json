@@ -2,13 +2,13 @@
   "expo": {
     "name": "7Dollar POS",
     "slug": "7dollar-pos-app",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/app-icon.png",
     "scheme": "sevendollarposapp",
     "userInterfaceStyle": "automatic",
     "updates": {
-      "url": "https://u.expo.dev/3b6fb366-c8c3-4073-8783-455ecfe3a5f2",
+      "url": "https://u.expo.dev/f833a904-af61-4132-8719-8b915c7cc96b",
       "checkAutomatically": "ON_ERROR_RECOVERY"
     },
     "runtimeVersion": {
@@ -31,7 +31,9 @@
       "package": "com.sevendollar.pos",
       "permissions": [
         "ACCESS_COARSE_LOCATION",
-        "ACCESS_FINE_LOCATION"
+        "ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
       ],
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
@@ -101,13 +103,14 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "3b6fb366-c8c3-4073-8783-455ecfe3a5f2"
+        "projectId": "f833a904-af61-4132-8719-8b915c7cc96b"
       },
       "googleAuth": {
         "webClientId": "579212375301-m68l020er9v91lhg225cv1me5pm86tsi.apps.googleusercontent.com",
         "iosClientId": "579212375301-e6a2sp8d5u5k0p5mf6mlbdhr6lmjdmpv.apps.googleusercontent.com",
         "androidClientId": "579212375301-n82ud1df6tcj7m4209cav5a7k8aa20en.apps.googleusercontent.com"
       }
-    }
+    },
+    "owner": "yix224"
   }
 }

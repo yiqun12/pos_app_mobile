@@ -3,6 +3,7 @@ import { ScreenHeader } from "@/components/ui/Header";
 import { Colors } from "@/constants/theme";
 import { LogoutConfirmModal } from "@/components/auth/LogoutConfirmModal";
 import { useAuth } from "@/context/auth";
+import { useTheme } from "@/context/theme";
 import { resolveDisplayEmail } from "@/lib/firestore/repositories/userProfile";
 import { useLanguage } from "@/context/language";
 import { useStoreSelection } from "@/context/store";
@@ -19,14 +20,13 @@ import {
   TextInput,
   TouchableOpacity,
   TouchableWithoutFeedback,
-  useColorScheme,
   View,
 } from "react-native";
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const colorScheme = useColorScheme();
-  const colors = Colors[colorScheme ?? "light"];
+  const { colorScheme, setColorScheme } = useTheme();
+  const colors = Colors[colorScheme];
   const responsive = useResponsiveLayout();
   const isTablet = responsive.isTablet;
   const userNameFontSize = isTablet ? 34 : 20;
@@ -253,6 +253,15 @@ export default function ProfileScreen() {
               isSwitch
               switchValue={language === "zh"}
               onSwitchChange={(value) => setLanguage(value ? "zh" : "en")}
+              showArrow={false}
+            />
+            <SettingsItem
+              icon="moon"
+              title={t("profile.darkMode")}
+              subtitle={t("profile.darkModeSubtitle")}
+              isSwitch
+              switchValue={colorScheme === "dark"}
+              onSwitchChange={(value) => setColorScheme(value ? "dark" : "light")}
               showArrow={false}
             />
             <SettingsItem

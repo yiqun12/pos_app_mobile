@@ -1,12 +1,13 @@
 {
   "name": "7dollar-pos-app",
   "main": "expo-router/entry",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "scripts": {
     "start": "expo start",
     "start:tunnel": "expo start --tunnel",
     "android:remote": "bash ./scripts/remote-android-dev.sh",
     "reset-project": "node ./scripts/reset-project.js",
+    "seed:demo": "node ./scripts/seed-demo-account.mjs",
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",

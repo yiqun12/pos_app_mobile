@@ -1,13 +1,9 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { initializeApp } from "firebase/app";
-import {
-  // @ts-expect-error - getReactNativePersistence exists in the RN build but is not exported from the default `firebase/auth` types
-  getReactNativePersistence,
-  initializeAuth,
-  type Auth,
-} from "firebase/auth";
+import { getAuth, initializeAuth, type Auth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { getFunctions } from "firebase/functions";
+import { Platform } from "react-native";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCw8WmZfhBIuYJVw34gTE6LlEfOE0e1Dqo",
@@ -22,9 +18,21 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 
-const auth: Auth = initializeAuth(app, {
-  persistence: getReactNativePersistence(AsyncStorage),
-});
+function createAuth(): Auth {
+  const isNativeMobile = Platform.OS === "ios" || Platform.OS === "android";
+  if (!isNativeMobile) {
+    return getAuth(app);
+  }
+
+  // RN-only API; keep require inside native branch so web/SSR bundles skip it.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { getReactNativePersistence } = require("firebase/auth");
+  return initializeAuth(app, {
+    persistence: getReactNativePersistence(AsyncStorage),
+  });
+}
+
+const auth = createAuth();
 export { auth };
 
 export const db = getFirestore(app);

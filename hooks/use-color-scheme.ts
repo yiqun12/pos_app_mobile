@@ -1,1 +1,5 @@
-export { useColorScheme } from 'react-native';
+import { useTheme } from "@/context/theme";
+
+export function useColorScheme() {
+  return useTheme().colorScheme;
+}

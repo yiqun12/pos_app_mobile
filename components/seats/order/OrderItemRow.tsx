@@ -22,7 +22,7 @@ interface OrderItemRowProps {
   onEdit?: (item: OrderItem) => void;
 }
 
-export function OrderItemRow({
+export const OrderItemRow = React.memo(function OrderItemRow({
   item,
   onIncrement,
   onDecrement,
@@ -264,4 +264,4 @@ export function OrderItemRow({
       </View>
     </TouchableOpacity>
   );
-}
+});

@@ -14,8 +14,10 @@ import {
 import React, {
   createContext,
   ReactNode,
+  useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
 } from "react";
 
@@ -92,7 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return unsubscribeProfile;
   }, [user?.uid]);
 
-  const login = async (email: string, password: string) => {
+  const login = useCallback(async (email: string, password: string) => {
     setIsLoading(true);
     try {
       await signInWithEmailAndPassword(auth, email, password);
@@ -102,9 +104,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
-  const signUp = async (email: string, password: string) => {
+  const signUp = useCallback(async (email: string, password: string) => {
     setIsLoading(true);
     try {
       await createUserWithEmailAndPassword(auth, email.trim(), password);
@@ -114,9 +116,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
-  const signInAsGuest = async () => {
+  const signInAsGuest = useCallback(async () => {
     setIsLoading(true);
     try {
       const credential = await signInAnonymously(auth);
@@ -129,9 +131,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     const currentUser = auth.currentUser;
     setIsLoading(true);
     try {
@@ -160,9 +162,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
-  const refreshUser = async () => {
+  const refreshUser = useCallback(async () => {
     const firebaseUser = auth.currentUser;
     if (!firebaseUser) {
       setUser(null);
@@ -179,9 +181,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       contactEmail: prev?.contactEmail ?? null,
       isGuest,
     }));
-  };
+  }, []);
 
-  const deleteAccount = async (password: string) => {
+  const deleteAccount = useCallback(async (password: string) => {
     const currentUser = auth.currentUser;
     if (!currentUser || !currentUser.email) {
       throw new Error("Not signed in.");
@@ -199,22 +201,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
+
+  const value = useMemo(
+    () => ({
+      isAuthenticated: !!user,
+      user,
+      login,
+      signUp,
+      signInAsGuest,
+      logout,
+      deleteAccount,
+      refreshUser,
+      isLoading,
+    }),
+    [
+      user,
+      login,
+      signUp,
+      signInAsGuest,
+      logout,
+      deleteAccount,
+      refreshUser,
+      isLoading,
+    ]
+  );
 
   return (
-    <AuthContext.Provider
-      value={{
-        isAuthenticated: !!user,
-        user,
-        login,
-        signUp,
-        signInAsGuest,
-        logout,
-        deleteAccount,
-        refreshUser,
-        isLoading,
-      }}
-    >
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   );

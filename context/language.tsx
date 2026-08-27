@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import i18n from "@/lib/i18n";
+import i18n, { ensureI18nLanguage, type AppLanguage } from "@/lib/i18n";
 import React, {
   createContext,
   ReactNode,
@@ -8,8 +8,6 @@ import React, {
   useMemo,
   useState,
 } from "react";
-
-export type AppLanguage = "en" | "zh";
 
 type LanguageContextValue = {
   language: AppLanguage;
@@ -37,6 +35,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
         if (stored === "en" || stored === "zh") {
           setLanguageState(stored);
+          await ensureI18nLanguage(stored);
           await i18n.changeLanguage(stored);
         } else {
           await i18n.changeLanguage("en");
@@ -59,6 +58,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
   const setLanguage = (nextLanguage: AppLanguage) => {
     void (async () => {
+      await ensureI18nLanguage(nextLanguage);
       await i18n.changeLanguage(nextLanguage);
       setLanguageState(nextLanguage);
       await AsyncStorage.setItem(STORAGE_KEY, nextLanguage);

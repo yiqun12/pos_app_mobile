@@ -5,7 +5,12 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { DemoModeBanner } from "@/components/license";
 import { TabNotificationIcon } from "@/components/notifications";
+import {
+  AnimatedTabBarButton,
+  AnimatedTabIcon,
+} from "@/components/ui/AnimatedTabBar";
 import { BottomTabTokens, Colors } from "@/constants/theme";
+import { MenuProvider } from "@/context/menu";
 import { useNotifications } from "@/context/notifications";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useResponsiveLayout } from "@/hooks/use-responsive-layout";
@@ -16,24 +21,34 @@ export default function TabLayout() {
   const colorScheme = useColorScheme();
   const responsive = useResponsiveLayout();
   const insets = useSafeAreaInsets();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { unreadCount } = useNotifications();
   const tabSizeKey = responsive.isTablet ? "tablet" : "phone";
   const tabTokens = BottomTabTokens[tabSizeKey];
   const tabBarBottomInset = Math.max(insets.bottom, tabSizeKey === "phone" ? 8 : 0);
 
+  const renderTabIcon =
+    (name: React.ComponentProps<typeof Ionicons>["name"]) =>
+    ({ color, focused }: { color: string; focused: boolean }) =>
+      (
+        <AnimatedTabIcon focused={focused}>
+          <Ionicons name={name} size={tabTokens.iconSize} color={color} />
+        </AnimatedTabIcon>
+      );
+
   return (
-    <View style={{ flex: 1 }} className="bg-white dark:bg-slate-950">
+    <MenuProvider>
+      <View style={{ flex: 1 }} className="bg-white dark:bg-slate-950">
       <SafeAreaView edges={["top"]} className="bg-white dark:bg-slate-950">
         {/* Demo Mode Banner */}
         <DemoModeBanner />
       </SafeAreaView>
       <Tabs
-        key={i18n.language}
         screenOptions={{
-          tabBarActiveTintColor: Colors[colorScheme ?? "light"].tint,
+          tabBarActiveTintColor: Colors[colorScheme].tint,
           headerShown: false,
           sceneStyle: { backgroundColor: "transparent" },
+          tabBarButton: (props) => <AnimatedTabBarButton {...props} />,
           tabBarStyle: {
             height: tabTokens.barHeight + tabBarBottomInset,
             paddingTop: tabTokens.paddingTop,
@@ -64,43 +79,35 @@ export default function TabLayout() {
           name="seats"
           options={{
             title: t("tabs.seats"),
-            tabBarIcon: ({ color }) => (
-              <Ionicons name="grid" size={tabTokens.iconSize} color={color} />
-            ),
+            tabBarIcon: renderTabIcon("grid"),
           }}
         />
         <Tabs.Screen
           name="menu/index"
           options={{
             title: t("tabs.menu"),
-            tabBarIcon: ({ color }) => (
-              <Ionicons
-                name="fast-food"
-                size={tabTokens.iconSize}
-                color={color}
-              />
-            ),
+            tabBarIcon: renderTabIcon("fast-food"),
           }}
         />
         <Tabs.Screen
           name="revenue/index"
           options={{
             title: t("tabs.revenue"),
-            tabBarIcon: ({ color }) => (
-              <Ionicons name="cash" size={tabTokens.iconSize} color={color} />
-            ),
+            tabBarIcon: renderTabIcon("cash"),
           }}
         />
         <Tabs.Screen
           name="notifications/index"
           options={{
             title: t("tabs.alerts"),
-            tabBarIcon: ({ color }) => (
-              <TabNotificationIcon
-                color={color}
-                size={tabTokens.iconSize}
-                unreadCount={unreadCount}
-              />
+            tabBarIcon: ({ color, focused }) => (
+              <AnimatedTabIcon focused={focused}>
+                <TabNotificationIcon
+                  color={color}
+                  size={tabTokens.iconSize}
+                  unreadCount={unreadCount}
+                />
+              </AnimatedTabIcon>
             ),
           }}
         />
@@ -108,16 +115,11 @@ export default function TabLayout() {
           name="profile/index"
           options={{
             title: t("tabs.profile"),
-            tabBarIcon: ({ color }) => (
-              <Ionicons
-                name="person"
-                size={tabTokens.iconSize}
-                color={color}
-              />
-            ),
+            tabBarIcon: renderTabIcon("person"),
           }}
         />
       </Tabs>
     </View>
+    </MenuProvider>
   );
 }

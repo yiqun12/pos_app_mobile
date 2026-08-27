@@ -1,8 +1,10 @@
 import { BankReceiptPreviewModal } from "@/components/revenue/BankReceiptPreviewModal";
+import { ItemSalesTable } from "@/components/revenue/ItemSalesTable";
 import { ItemSalesSummaryCard } from "@/components/revenue/ItemSalesSummaryCard";
 import { OrderDetailModal } from "@/components/revenue/OrderDetailModal";
 import { OrdersList } from "@/components/revenue/OrdersList";
 import { RevenueBreakdownPieChart } from "@/components/revenue/RevenueBreakdownPieChart";
+import { RevenueDateRangeCard } from "@/components/revenue/RevenueDateRangeCard";
 import { RevenueDateRangeModal } from "@/components/revenue/RevenueDateRangeModal";
 import { RevenueLineChartModal } from "@/components/revenue/RevenueLineChartModal";
 import { RevenueMoreMenuModal } from "@/components/revenue/RevenueMoreMenuModal";
@@ -67,8 +69,6 @@ import {
 } from "firebase/firestore";
 import {
   Alert,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -186,6 +186,7 @@ export default function RevenueScreen() {
   const { t } = useTranslation();
 
   const { user } = useAuth();
+  const userUid = user?.uid ?? null;
   const { currentStoreId } = useStoreSelection();
   const { data: store } = useStore();
   const storeTimeZone = useMemo(
@@ -238,7 +239,7 @@ export default function RevenueScreen() {
     afterDoc?: QueryDocumentSnapshot<DocumentData> | null;
     windowOverride?: RevenueBusinessDayWindow;
   } = {}) => {
-    if (!user || !currentStoreId) return;
+    if (!userUid || !currentStoreId) return;
 
     const window = windowOverride ?? businessDayWindow;
 
@@ -246,7 +247,7 @@ export default function RevenueScreen() {
     else setLoadingMoreOrders(true);
 
     try {
-      const colRef = collection(db, "stripe_customers", user.uid, "TitleLogoNameContent", currentStoreId, "success_payment");
+      const colRef = collection(db, "stripe_customers", userUid, "TitleLogoNameContent", currentStoreId, "success_payment");
       const constraints: QueryConstraint[] = [
         where("dateTime", ">=", window.start),
         where("dateTime", "<=", window.end),
@@ -274,18 +275,18 @@ export default function RevenueScreen() {
       if (!append) setLoadingOrders(false);
       else setLoadingMoreOrders(false);
     }
-  }, [businessDayWindow, currentStoreId, t, user]);
+  }, [businessDayWindow, currentStoreId, t, userUid]);
 
   const fetchRevenueSummary = React.useCallback(async (
     windowOverride?: RevenueBusinessDayWindow
   ) => {
-    if (!user || !currentStoreId) return;
+    if (!userUid || !currentStoreId) return;
 
     const window = windowOverride ?? businessDayWindow;
     setLoadingSummary(true);
 
     try {
-      const colRef = collection(db, "stripe_customers", user.uid, "TitleLogoNameContent", currentStoreId, "success_payment");
+      const colRef = collection(db, "stripe_customers", userUid, "TitleLogoNameContent", currentStoreId, "success_payment");
       const allOrders: RevenueOrderSummary[] = [];
       let cursor: QueryDocumentSnapshot<DocumentData> | null = null;
 
@@ -318,7 +319,7 @@ export default function RevenueScreen() {
     } finally {
       setLoadingSummary(false);
     }
-  }, [businessDayWindow, currentStoreId, storeTimeZone, t, user]);
+  }, [businessDayWindow, currentStoreId, storeTimeZone, t, userUid]);
 
   const scheduleSummaryRefresh = useCallback(() => {
     if (summaryRefreshTimerRef.current) {
@@ -331,7 +332,7 @@ export default function RevenueScreen() {
 
   // Real-time order updates from Firestore success_payment
   useEffect(() => {
-    if (!user || !currentStoreId) {
+    if (!userUid || !currentStoreId) {
       setOrders([]);
       setDashboardSummary(EMPTY_DASHBOARD_SUMMARY);
       setLastOrderDoc(null);
@@ -348,7 +349,7 @@ export default function RevenueScreen() {
     const colRef = collection(
       db,
       "stripe_customers",
-      user.uid,
+      userUid,
       "TitleLogoNameContent",
       currentStoreId,
       "success_payment"
@@ -370,8 +371,11 @@ export default function RevenueScreen() {
         setOrders(fetched);
         setLastOrderDoc(snapshot.docs[snapshot.docs.length - 1] ?? null);
         setHasMoreOrders(snapshot.docs.length >= REVENUE_PAGE_SIZE);
+        setLoadingSummary(false);
         setLoadingOrders(false);
-        scheduleSummaryRefresh();
+        setDashboardSummary(
+          summarizeRevenueDashboard(fetched, businessDayWindow, storeTimeZone)
+        );
       },
       (err) => {
         console.error("Error listening to success_payment:", err);
@@ -390,16 +394,16 @@ export default function RevenueScreen() {
   }, [
     businessDayWindow,
     currentStoreId,
-    scheduleSummaryRefresh,
+    storeTimeZone,
     t,
-    user,
+    userUid,
   ]);
 
   useFocusEffect(
     useCallback(() => {
-      if (!user || !currentStoreId) return;
+      if (!userUid || !currentStoreId) return;
       scheduleSummaryRefresh();
-    }, [currentStoreId, scheduleSummaryRefresh, user])
+    }, [currentStoreId, scheduleSummaryRefresh, userUid])
   );
 
   const stats = dashboardSummary.stats;
@@ -435,14 +439,7 @@ export default function RevenueScreen() {
     [selectedPreset, t]
   );
 
-  const headerSubtitle = useMemo(
-    () =>
-      t("revenue.subtitleForRange", {
-        range: selectedRangeLabel,
-        dates: businessDayLabel,
-      }),
-    [businessDayLabel, selectedRangeLabel, t]
-  );
+  const headerSubtitle = selectedRangeLabel;
 
   useEffect(() => {
     setBusinessDayWindow(
@@ -471,17 +468,10 @@ export default function RevenueScreen() {
     setDateModalVisible(false);
   };
 
-  const handleLoadMoreOrders = () => {
+  const handleLoadMoreOrders = useCallback(() => {
     if (!lastOrderDoc || !hasMoreOrders || loadingOrders || loadingMoreOrders) return;
     void fetchRevenuePage({ append: true, afterDoc: lastOrderDoc });
-  };
-
-  const handleRevenueScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (activeTab !== "orders") return;
-    const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
-    const distanceFromBottom = contentSize.height - (layoutMeasurement.height + contentOffset.y);
-    if (distanceFromBottom < 180) handleLoadMoreOrders();
-  };
+  }, [fetchRevenuePage, hasMoreOrders, lastOrderDoc, loadingMoreOrders, loadingOrders]);
 
   const handleOrderPress = (order: Order) => {
     setSelectedOrder({
@@ -600,73 +590,26 @@ export default function RevenueScreen() {
     setRevenueActionStatus(null);
   };
 
-  return (
-    <View className="flex-1 bg-white dark:bg-slate-950">
-      <ScreenHeader
-        title={t("revenue.title")}
-        subtitle={headerSubtitle}
-        rightElement={
-          <View className="flex-row items-center gap-1">
-            <TouchableOpacity
-              onPress={() => void handleRefresh()}
-              disabled={refreshing}
-              className="h-10 w-10 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800"
-              accessibilityRole="button"
-              accessibilityLabel={t("common.refresh")}
-            >
-              <Ionicons name="refresh" size={20} color={colors.text} />
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => setDateModalVisible(true)}
-              className="h-10 w-10 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800"
-              accessibilityRole="button"
-              accessibilityLabel={t("revenue.selectDateRange")}
-            >
-              <Ionicons name="calendar-outline" size={20} color={colors.text} />
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => setMoreMenuVisible(true)}
-              className="h-10 w-10 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800"
-              accessibilityRole="button"
-              accessibilityLabel={t("revenue.moreMenu")}
-            >
-              <Ionicons name="ellipsis-horizontal" size={20} color={colors.text} />
-            </TouchableOpacity>
-          </View>
-        }
+  const revenueRefreshControl = useMemo(
+    () => (
+      <RefreshControl
+        refreshing={refreshing}
+        onRefresh={handleRefresh}
+        tintColor={colors.text}
       />
+    ),
+    [colors.text, handleRefresh, refreshing]
+  );
 
-      <ScrollView
-        className="flex-1"
-        contentContainerStyle={{
-          gap: responsive.mediumSpacing,
-          padding: responsive.mediumSpacing,
-        }}
-        showsVerticalScrollIndicator={false}
-        onScroll={handleRevenueScroll}
-        scrollEventThrottle={200}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={handleRefresh}
-            tintColor={colors.text}
-          />
-        }
-      >
-        <View className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <Text className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
-            {t("revenue.dateRange")}
-          </Text>
-          <Text className="mt-1 text-base font-bold text-orange-600 dark:text-orange-400">
-            {selectedRangeLabel}
-          </Text>
-          <Text className="mt-1 text-base font-bold text-slate-900 dark:text-white">
-            {businessDayLabel}
-          </Text>
-          <Text className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            {loadingSummary ? t("common.loading") : t("revenue.businessDayHint")}
-          </Text>
-        </View>
+  const revenueScrollHeader = useMemo(
+    () => (
+      <View style={{ gap: responsive.mediumSpacing }}>
+        <RevenueDateRangeCard
+          window={businessDayWindow}
+          timeZone={storeTimeZone}
+          orderCount={orders.length}
+          loading={loadingSummary || loadingOrders}
+        />
 
         <RevenueSummaryCard stats={stats} loading={loadingSummary} />
 
@@ -712,21 +655,89 @@ export default function RevenueScreen() {
             );
           })}
         </View>
+      </View>
+    ),
+    [
+      activeTab,
+      businessDayWindow,
+      colorScheme,
+      loadingSummary,
+      orders.length,
+      responsive.mediumSpacing,
+      stats,
+      storeTimeZone,
+      t,
+      tabFontSize,
+    ]
+  );
 
-        {activeTab === "orders" && (
-          <OrdersList
-            orders={orders}
-            total={total}
-            colors={colors}
-            loading={loadingOrders}
-            loadingMore={loadingMoreOrders}
-            hasMore={hasMoreOrders}
-            onOrderPress={handleOrderPress}
-            onLoadMore={handleLoadMoreOrders}
-          />
-        )}
+  return (
+    <View className="flex-1 bg-white dark:bg-slate-950">
+      <ScreenHeader
+        title={t("revenue.title")}
+        subtitle={headerSubtitle}
+        compact
+        rightElement={
+          <View className="flex-row items-center gap-1">
+            <TouchableOpacity
+              onPress={() => void handleRefresh()}
+              disabled={refreshing}
+              className="h-10 w-10 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800"
+              accessibilityRole="button"
+              accessibilityLabel={t("common.refresh")}
+            >
+              <Ionicons name="refresh" size={20} color={colors.text} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => setDateModalVisible(true)}
+              className="h-10 w-10 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800"
+              accessibilityRole="button"
+              accessibilityLabel={t("revenue.selectDateRange")}
+            >
+              <Ionicons name="calendar-outline" size={20} color={colors.text} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => setMoreMenuVisible(true)}
+              className="h-10 w-10 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800"
+              accessibilityRole="button"
+              accessibilityLabel={t("revenue.moreMenu")}
+            >
+              <Ionicons name="ellipsis-horizontal" size={20} color={colors.text} />
+            </TouchableOpacity>
+          </View>
+        }
+      />
 
-        {activeTab === "cash" && (
+      {activeTab === "orders" ? (
+        <OrdersList
+          virtualized
+          listHeader={revenueScrollHeader}
+          refreshControl={revenueRefreshControl}
+          onEndReached={handleLoadMoreOrders}
+          contentPadding={responsive.mediumSpacing}
+          orders={orders}
+          total={total}
+          colors={colors}
+          loading={loadingOrders}
+          loadingMore={loadingMoreOrders}
+          hasMore={hasMoreOrders}
+          onOrderPress={handleOrderPress}
+          onLoadMore={handleLoadMoreOrders}
+        />
+      ) : (
+        <ScrollView
+          className="flex-1"
+          contentContainerStyle={{
+            gap: responsive.mediumSpacing,
+            paddingHorizontal: responsive.mediumSpacing,
+            paddingBottom: responsive.mediumSpacing,
+          }}
+          showsVerticalScrollIndicator={false}
+          refreshControl={revenueRefreshControl}
+        >
+          {revenueScrollHeader}
+
+          {activeTab === "cash" && (
           <View className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <Text className="mb-4 text-base font-semibold text-slate-900 dark:text-white">
               {t("revenue.cashDrawer")}
@@ -771,42 +782,17 @@ export default function RevenueScreen() {
                 {t("revenue.salesAnalysisPlaceholder")}
               </Text>
             ) : (
-              <View>
-                <View className="mb-2 flex-row border-b border-slate-100 pb-2 dark:border-slate-800">
-                  <Text className="flex-1 text-xs font-bold uppercase text-slate-500">
-                    {t("analytics.table.item")}
-                  </Text>
-                  <Text className="w-16 text-right text-xs font-bold uppercase text-slate-500">
-                    {t("analytics.table.qty")}
-                  </Text>
-                  <Text className="w-24 text-right text-xs font-bold uppercase text-slate-500">
-                    {t("analytics.table.revenue")}
-                  </Text>
-                </View>
-                {itemSales.map((item) => (
-                  <View
-                    key={item.name}
-                    className="flex-row border-b border-slate-100 py-2 dark:border-slate-800"
-                  >
-                    <Text
-                      numberOfLines={1}
-                      className="flex-1 font-medium text-slate-900 dark:text-white"
-                    >
-                      {item.name}
-                    </Text>
-                    <Text className="w-16 text-right text-slate-600 dark:text-slate-300">
-                      {item.quantity}
-                    </Text>
-                    <Text className="w-24 text-right font-semibold text-slate-900 dark:text-white">
-                      ${item.revenue.toFixed(2)}
-                    </Text>
-                  </View>
-                ))}
-              </View>
+              <ItemSalesTable
+                items={itemSales}
+                itemLabel={t("analytics.table.item")}
+                qtyLabel={t("analytics.table.qty")}
+                revenueLabel={t("analytics.table.revenue")}
+              />
             )}
           </View>
         )}
-      </ScrollView>
+        </ScrollView>
+      )}
 
       <OrderDetailModal
         visible={orderModalVisible}

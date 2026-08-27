@@ -8,13 +8,13 @@ import {
   createAppleRawNonce,
   formatAppleFullName,
 } from "@/lib/auth/appleSignInUtils";
+import {
+  configureGoogleSignIn,
+  getGoogleSignInNative,
+  googleNativeSignInAvailable,
+} from "@/lib/auth/googleSignInNative";
 import { auth } from "@/lib/firebase";
 import { Ionicons } from "@expo/vector-icons";
-import {
-  GoogleSignin,
-  statusCodes,
-  isErrorWithCode,
-} from "@react-native-google-signin/google-signin";
 import * as AppleAuthentication from "expo-apple-authentication";
 import Constants from "expo-constants";
 import * as Crypto from "expo-crypto";
@@ -46,11 +46,10 @@ const googleClientIdConfigured =
   !!googleAuthConfig.webClientId &&
   !googleAuthConfig.webClientId.startsWith("REPLACE_WITH_");
 
-if (googleClientIdConfigured) {
-  GoogleSignin.configure({
+if (googleClientIdConfigured && googleNativeSignInAvailable) {
+  configureGoogleSignIn({
     webClientId: googleAuthConfig.webClientId!,
     iosClientId: googleAuthConfig.iosClientId || undefined,
-    offlineAccess: false,
   });
 }
 
@@ -67,12 +66,6 @@ export default function LoginScreen() {
   const [emailError, setEmailError] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const [appleSignInAvailable, setAppleSignInAvailable] = useState(false);
-
-  // Suppress unused import warnings if Google flow isn't taken (kept for clarity).
-  useEffect(() => {
-    void statusCodes;
-    void isErrorWithCode;
-  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -139,9 +132,14 @@ export default function LoginScreen() {
       setError(t("auth.googleNotConfigured"));
       return;
     }
+    if (!googleNativeSignInAvailable) {
+      setError(t("auth.googleRequiresDevBuild"));
+      return;
+    }
     setError("");
     setLoading(true);
     try {
+      const { GoogleSignin } = getGoogleSignInNative();
       if (Platform.OS === "android") {
         await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
       }
@@ -170,6 +168,7 @@ export default function LoginScreen() {
       await signInWithCredential(auth, credential);
       router.replace("/(tabs)/seats");
     } catch (err: any) {
+      const { isErrorWithCode, statusCodes } = getGoogleSignInNative();
       if (isErrorWithCode(err)) {
         if (err.code === statusCodes.SIGN_IN_CANCELLED) {
           // User cancelled — silent.
