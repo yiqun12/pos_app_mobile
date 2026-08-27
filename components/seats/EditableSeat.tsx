@@ -199,13 +199,11 @@ export const EditableSeat = React.memo(function EditableSeat({
   );
 
   const animatedStyle = useAnimatedStyle(() => ({
+    left: translateX.value,
+    top: translateY.value,
     width: boxWidth.value,
     height: boxHeight.value,
-    transform: [
-      { translateX: translateX.value },
-      { translateY: translateY.value },
-      { scale: dragScale.value },
-    ],
+    transform: [{ scale: dragScale.value }],
     zIndex: isDragging.value || isResizing.value || isSelected ? 100 : 1,
     opacity: isDragging.value || isResizing.value ? 0.9 : 1,
   }));
@@ -224,6 +222,10 @@ export const EditableSeat = React.memo(function EditableSeat({
       style={[
         {
           position: "absolute",
+          left: seat.x,
+          top: seat.y,
+          width: seatWidth,
+          height: seatHeight,
         },
         animatedStyle,
       ]}

@@ -146,6 +146,90 @@ export function computeViewportGridLines(
   return { vertical, horizontal };
 }
 
+/** Convert the viewport center to a point on the 1200×900 seat canvas. */
+export function canvasPointFromViewportCenter(
+  viewportWidth: number,
+  viewportHeight: number,
+  translateX: number,
+  translateY: number,
+  scale: number,
+  canvasWidth: number,
+  canvasHeight: number
+): { x: number; y: number } {
+  if (viewportWidth <= 0 || viewportHeight <= 0 || scale <= 0) {
+    return { x: canvasWidth / 2, y: canvasHeight / 2 };
+  }
+  const cx = canvasWidth / 2;
+  const cy = canvasHeight / 2;
+  return {
+    x: cx + (viewportWidth / 2 - translateX - cx) / scale,
+    y: cy + (viewportHeight / 2 - translateY - cy) / scale,
+  };
+}
+
+/** Convert a canvas point to viewport/screen coordinates. */
+export function canvasPointToViewport(
+  canvasX: number,
+  canvasY: number,
+  translateX: number,
+  translateY: number,
+  scale: number,
+  canvasWidth: number,
+  canvasHeight: number
+): { x: number; y: number } {
+  const cx = canvasWidth / 2;
+  const cy = canvasHeight / 2;
+  return {
+    x: translateX + cx + (canvasX - cx) * scale,
+    y: translateY + cy + (canvasY - cy) * scale,
+  };
+}
+
+export function isSeatVisibleInViewport({
+  seatX,
+  seatY,
+  seatWidth,
+  seatHeight,
+  translateX,
+  translateY,
+  scale,
+  viewportWidth,
+  viewportHeight,
+  canvasWidth,
+  canvasHeight,
+  margin = 24,
+}: {
+  seatX: number;
+  seatY: number;
+  seatWidth: number;
+  seatHeight: number;
+  translateX: number;
+  translateY: number;
+  scale: number;
+  viewportWidth: number;
+  viewportHeight: number;
+  canvasWidth: number;
+  canvasHeight: number;
+  margin?: number;
+}): boolean {
+  if (viewportWidth <= 0 || viewportHeight <= 0 || scale <= 0) return false;
+  const center = canvasPointToViewport(
+    seatX + seatWidth / 2,
+    seatY + seatHeight / 2,
+    translateX,
+    translateY,
+    scale,
+    canvasWidth,
+    canvasHeight
+  );
+  return (
+    center.x >= margin &&
+    center.x <= viewportWidth - margin &&
+    center.y >= margin &&
+    center.y <= viewportHeight - margin
+  );
+}
+
 export function generateSeatId(): string {
   return Math.random().toString(36).slice(2, 10);
 }
@@ -240,7 +324,8 @@ export function findNonOverlappingPlacement(
   newSeatSize: { width: number; height: number },
   canvasWidth: number,
   canvasHeight: number,
-  referenceSeatId?: string | null
+  referenceSeatId?: string | null,
+  preferredCenter?: { x: number; y: number } | null
 ): { x: number; y: number } {
   const overlapsAny = (x: number, y: number) => {
     const candidate = { x, y, ...newSeatSize };
@@ -249,25 +334,38 @@ export function findNonOverlappingPlacement(
     );
   };
 
-  if (existingSeats.length === 0) {
-    return snapSeatPosition(30, 30);
+  const fallback = snapSeatPosition(
+    Math.max(0, Math.min(canvasWidth - newSeatSize.width, 30)),
+    Math.max(0, Math.min(canvasHeight - newSeatSize.height, 30))
+  );
+
+  if (existingSeats.length === 0 && !preferredCenter) {
+    return fallback;
   }
 
-  const referenceSeat =
-    (referenceSeatId
-      ? existingSeats.find((seat) => seat.id === referenceSeatId)
-      : null) ??
-    existingSeats.reduce((closest, seat) => {
-      const box = getSeatBox(seat);
-      const closestBox = getSeatBox(closest);
-      const seatScore = box.x + box.y;
-      const closestScore = closestBox.x + closestBox.y;
-      return seatScore < closestScore ? seat : closest;
-    });
+  let refCenterX: number;
+  let refCenterY: number;
 
-  const refBox = getSeatBox(referenceSeat);
-  const refCenterX = refBox.x + refBox.width / 2;
-  const refCenterY = refBox.y + refBox.height / 2;
+  if (preferredCenter) {
+    refCenterX = preferredCenter.x;
+    refCenterY = preferredCenter.y;
+  } else {
+    const referenceSeat =
+      (referenceSeatId
+        ? existingSeats.find((seat) => seat.id === referenceSeatId)
+        : null) ??
+      existingSeats.reduce((closest, seat) => {
+        const box = getSeatBox(seat);
+        const closestBox = getSeatBox(closest);
+        const seatScore = box.x + box.y;
+        const closestScore = closestBox.x + closestBox.y;
+        return seatScore < closestScore ? seat : closest;
+      });
+
+    const refBox = getSeatBox(referenceSeat);
+    refCenterX = refBox.x + refBox.width / 2;
+    refCenterY = refBox.y + refBox.height / 2;
+  }
 
   const candidates: { x: number; y: number; dist: number }[] = [];
 

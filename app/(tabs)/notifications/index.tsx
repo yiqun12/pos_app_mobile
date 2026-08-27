@@ -97,12 +97,24 @@ export default function NotificationsScreen() {
       }
 
       if (notification.tableName) {
-        router.push(`/(tabs)/seats/${encodeURIComponent(notification.tableName)}`);
+        router.push({
+          pathname: "/(tabs)/seats/[seatId]",
+          params: {
+            seatId: notification.tableName,
+            from: "notifications",
+          },
+        });
         return;
       }
 
       if (notification.type === "order" && notification.orderId) {
-        router.push(`/orders/${notification.orderId}`);
+        router.push({
+          pathname: "/orders/[id]",
+          params: {
+            id: notification.orderId,
+            from: "notifications",
+          },
+        });
       }
     },
     [markAsRead, router, t]

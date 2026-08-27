@@ -29,16 +29,6 @@ export function SeatOrderItemList({
     </View>
   );
 
-  const footerComponent = (
-    <Button
-      label={t("seats.addItems")}
-      icon="add"
-      variant="ghost"
-      className="mt-2 border border-dashed border-slate-300 dark:border-slate-700"
-      onPress={onAddItems}
-    />
-  );
-
   return (
     <View className="h-full rounded-xl bg-white p-3 shadow-sm dark:bg-slate-900">
       <View className="mb-3 flex-row items-center justify-between">
@@ -50,20 +40,27 @@ export function SeatOrderItemList({
         </Text>
       </View>
       <FlatList
+        className="flex-1"
         data={items}
         keyExtractor={(item) => item.id}
         renderItem={renderOrderItem}
         ListEmptyComponent={emptyComponent}
-        ListFooterComponent={footerComponent}
         showsVerticalScrollIndicator={false}
         initialNumToRender={12}
         maxToRenderPerBatch={8}
         windowSize={7}
         removeClippedSubviews
         contentContainerStyle={{
-          paddingBottom: 20,
+          paddingBottom: 12,
           flexGrow: items.length === 0 ? 1 : undefined,
         }}
+      />
+      <Button
+        label={t("seats.addItems")}
+        icon="add"
+        variant="ghost"
+        className="mt-2 border border-dashed border-slate-300 dark:border-slate-700"
+        onPress={onAddItems}
       />
     </View>
   );

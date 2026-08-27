@@ -105,3 +105,19 @@ export function autoFillEnglishName(
   const split = splitBilingualText(sourceName);
   return split.english || "";
 }
+
+/** Prefer Chinese when the app language is zh; otherwise fall back to the stored name. */
+export function localizedMenuLabel(
+  language: string,
+  name: string,
+  nameCN?: string
+): string {
+  const isZh = language.toLowerCase().startsWith("zh");
+  const english = name.trim();
+  const chinese = nameCN?.trim() || splitBilingualText(english).chinese;
+
+  if (isZh) {
+    return chinese || english;
+  }
+  return english || chinese;
+}

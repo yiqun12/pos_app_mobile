@@ -120,3 +120,23 @@ test("cleans table start timestamp attributes for printable payloads", () => {
   assert.equal(cleaned[0].attributeSelected["开台商品"].length, 1);
   assert.match(cleaned[0].attributeSelected["开台商品"][0], /^Start Time: \d{2}:\d{2}$/);
 });
+
+test("strips undefined cart fields so Firestore writes do not fail", () => {
+  const cleaned = cleanProductData([
+    {
+      name: "Fries",
+      CHI: undefined,
+      imageUrl: undefined,
+      selectedOptions: undefined,
+      attributeSelected: {
+        Size: ["Small"],
+        Note: undefined,
+      },
+    },
+  ]);
+
+  assert.equal("CHI" in cleaned[0], false);
+  assert.equal("imageUrl" in cleaned[0], false);
+  assert.equal("selectedOptions" in cleaned[0], false);
+  assert.deepEqual(cleaned[0].attributeSelected, { Size: ["Small"] });
+});
