@@ -361,7 +361,15 @@ export default function LoginScreen() {
               isPassword
             />
 
-            <TouchableOpacity className="mb-6 self-end">
+            <TouchableOpacity
+              className="mb-6 self-end"
+              onPress={() =>
+                router.push({
+                  pathname: "/(auth)/forgot-password",
+                  params: email.trim() ? { email: email.trim() } : undefined,
+                })
+              }
+            >
               <Text className="text-sm font-medium text-orange-600 dark:text-orange-400">
                 {t("auth.forgotPassword")}
               </Text>
