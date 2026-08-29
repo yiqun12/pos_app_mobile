@@ -268,8 +268,8 @@ export default function NewPickupScreen() {
         transfer_data: null,
         transfer_group: null,
         uid: user.uid,
-        user_email: user.email,
-        customerName: customerName.trim() || undefined,
+        user_email: user.email ?? "",
+        ...(customerName.trim() ? { customerName: customerName.trim() } : {}),
       }
     );
   };

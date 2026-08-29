@@ -296,40 +296,6 @@ export default function ProfileScreen() {
             className="mb-3 font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400"
             style={{ fontSize: sectionTitleFontSize }}
           >
-            {t("profile.support")}
-          </Text>
-          <View className="gap-3">
-            <SettingsItem
-              icon="help-circle"
-              iconBgColor="bg-purple-100 dark:bg-purple-900/30"
-              iconColor="#9333ea"
-              title={t("profile.helpFaq")}
-              subtitle={t("profile.helpFaqSubtitle")}
-              onPress={() =>
-                Alert.alert(t("profile.helpAlertTitle"), t("profile.helpAlertMessage"))
-              }
-            />
-            <SettingsItem
-              icon="chatbubble-ellipses"
-              iconBgColor="bg-teal-100 dark:bg-teal-900/30"
-              iconColor="#14b8a6"
-              title={t("profile.contactSupport")}
-              subtitle={t("profile.contactSupportSubtitle")}
-              onPress={() =>
-                Alert.alert(
-                  t("profile.supportAlertTitle"),
-                  t("profile.supportAlertMessage")
-                )
-              }
-            />
-          </View>
-        </View>
-
-        <View className="mt-6">
-          <Text
-            className="mb-3 font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400"
-            style={{ fontSize: sectionTitleFontSize }}
-          >
             {t("profile.account")}
           </Text>
           <View className="gap-3">

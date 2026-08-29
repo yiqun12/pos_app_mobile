@@ -1,4 +1,4 @@
-﻿import {
+import {
   EditableSeat,
   SeatStaticWorldGrid,
   SeatsLegend,
@@ -23,6 +23,8 @@ import {
   computeCanvasFocusTransform,
   computeCanvasZoomAtPoint,
   findNonOverlappingPlacement,
+  canvasPointFromViewportCenter,
+  isSeatVisibleInViewport,
   clampCanvasTransform,
   SEAT_CANVAS_BACKGROUND,
   SEAT_MAP_HEIGHT,
@@ -31,7 +33,7 @@ import {
   stripSeatForEditing,
 } from "@/lib/pos/seatLayout";
 import { useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -75,6 +77,7 @@ export default function SeatsScreen() {
   const [addTableModalVisible, setAddTableModalVisible] = useState(false);
   const [pendingTableShape, setPendingTableShape] = useState<"rect" | "circle" | null>(null);
   const [saving, setSaving] = useState(false);
+  const pendingFocusSeatIdRef = useRef<string | null>(null);
 
   const [containerLayout, setContainerLayout] = useState({
     width: 0,
@@ -224,11 +227,32 @@ export default function SeatsScreen() {
   );
 
   const focusOnSeat = useCallback(
-    (seat: FsSeat) => {
+    (seat: FsSeat, options?: { keepScale?: boolean; onlyIfNeeded?: boolean }) => {
       if (containerLayout.width <= 0 || containerLayout.height <= 0) return;
 
       const seatWidth = seat.width ?? 60;
       const seatHeight = seat.height ?? 60;
+      const currentScale = savedScale.value || scale.value || 1;
+      const currentX = savedTranslateX.value;
+      const currentY = savedTranslateY.value;
+
+      if (options?.onlyIfNeeded) {
+        const alreadyVisible = isSeatVisibleInViewport({
+          seatX: seat.x,
+          seatY: seat.y,
+          seatWidth,
+          seatHeight,
+          translateX: currentX,
+          translateY: currentY,
+          scale: currentScale,
+          viewportWidth: containerLayout.width,
+          viewportHeight: containerLayout.height,
+          canvasWidth: canvasSize.width,
+          canvasHeight: canvasSize.height,
+        });
+        if (alreadyVisible) return;
+      }
+
       const { translateX: nextX, translateY: nextY, scale: nextScale } =
         computeCanvasFocusTransform({
           seatX: seat.x,
@@ -239,7 +263,23 @@ export default function SeatsScreen() {
           viewportHeight: containerLayout.height,
           canvasWidth: canvasSize.width,
           canvasHeight: canvasSize.height,
+          targetScale: options?.keepScale ? currentScale : undefined,
         });
+
+      const visibleAfterFocus = isSeatVisibleInViewport({
+        seatX: seat.x,
+        seatY: seat.y,
+        seatWidth,
+        seatHeight,
+        translateX: nextX,
+        translateY: nextY,
+        scale: nextScale,
+        viewportWidth: containerLayout.width,
+        viewportHeight: containerLayout.height,
+        canvasWidth: canvasSize.width,
+        canvasHeight: canvasSize.height,
+      });
+      if (!visibleAfterFocus) return;
 
       scale.value = withSpring(nextScale);
       translateX.value = withSpring(nextX);
@@ -339,12 +379,22 @@ export default function SeatsScreen() {
     if (!pendingTableShape) return;
     const id = generateSeatId();
     const tableSize = { width: 60, height: 60 };
+    const viewportCenter = canvasPointFromViewportCenter(
+      containerLayout.width,
+      containerLayout.height,
+      savedTranslateX.value,
+      savedTranslateY.value,
+      savedScale.value || scale.value || 1,
+      canvasSize.width,
+      canvasSize.height
+    );
     const { x, y } = findNonOverlappingPlacement(
       editingSeats,
       tableSize,
       canvasSize.width,
       canvasSize.height,
-      selectedSeatId
+      selectedSeatId,
+      viewportCenter
     );
     const nextSeat: FsSeat =
       pendingTableShape === "circle"
@@ -368,12 +418,21 @@ export default function SeatsScreen() {
             height: 60,
           };
 
+    pendingFocusSeatIdRef.current = id;
     setEditingSeats((prev) => [...prev, nextSeat]);
     setSelectedSeatId(id);
     setAddTableModalVisible(false);
     setPendingTableShape(null);
-    focusOnSeat(nextSeat);
   };
+
+  useEffect(() => {
+    const focusId = pendingFocusSeatIdRef.current;
+    if (!focusId) return;
+    const nextSeat = editingSeats.find((seat) => seat.id === focusId);
+    if (!nextSeat) return;
+    pendingFocusSeatIdRef.current = null;
+    focusOnSeat(nextSeat, { keepScale: true, onlyIfNeeded: true });
+  }, [editingSeats, focusOnSeat]);
 
   const panGesture = useMemo(() => {
     const applyPan = (event: { translationX: number; translationY: number }) => {
@@ -629,27 +688,35 @@ export default function SeatsScreen() {
                 ]}
                 renderToHardwareTextureAndroid={false}
               >
-                <SeatStaticWorldGrid />
-                {displaySeats.map((seat) =>
-                  isAdminMode ? (
-                    <EditableSeat
-                      key={seat.id}
-                      seat={seat}
-                      isSelected={selectedSeatId === seat.id}
-                      onUpdatePosition={handleUpdatePosition}
-                      onUpdateSize={handleUpdateSize}
-                      onSelect={handleSeatPress}
-                      canvasScale={scale}
-                      isSeatDragging={isSeatDragging}
-                    />
-                  ) : (
-                    <ViewOnlySeat
-                      key={seat.id}
-                      seat={{ ...seat, status: seat.status ?? "vacant" }}
-                      onPress={handleSeatPress}
-                    />
-                  )
-                )}
+                <View
+                  collapsable={false}
+                  style={{
+                    width: SEAT_MAP_WIDTH,
+                    height: SEAT_MAP_HEIGHT,
+                  }}
+                >
+                  <SeatStaticWorldGrid />
+                  {displaySeats.map((seat) =>
+                    isAdminMode ? (
+                      <EditableSeat
+                        key={seat.id}
+                        seat={seat}
+                        isSelected={selectedSeatId === seat.id}
+                        onUpdatePosition={handleUpdatePosition}
+                        onUpdateSize={handleUpdateSize}
+                        onSelect={handleSeatPress}
+                        canvasScale={scale}
+                        isSeatDragging={isSeatDragging}
+                      />
+                    ) : (
+                      <ViewOnlySeat
+                        key={seat.id}
+                        seat={{ ...seat, status: seat.status ?? "vacant" }}
+                        onPress={handleSeatPress}
+                      />
+                    )
+                  )}
+                </View>
               </Animated.View>
             </View>
           </GestureDetector>

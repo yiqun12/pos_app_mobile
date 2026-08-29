@@ -4,6 +4,7 @@ import { applyGlobalModificationBulkPrice } from "@/lib/pos/globalModificationTr
 import type { GlobalCustomization } from "@/types/menu";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -80,6 +81,7 @@ export function GlobalChangesModal({
   onClose,
   onSave,
 }: GlobalChangesModalProps) {
+  const { t } = useTranslation();
   const { width } = useWindowDimensions();
   const [draftItems, setDraftItems] = useState<DraftCustomization[]>([]);
   const [bulkMode, setBulkMode] = useState(false);
@@ -153,7 +155,7 @@ export function GlobalChangesModal({
 
   const applyBulkPrice = () => {
     if (selectedIds.size === 0) {
-      Alert.alert("Bulk Price", "Select at least one row.");
+      Alert.alert(t("menu.globalModal.bulkPrice"), t("menu.globalModal.bulkPriceEmpty"));
       return;
     }
     const updated = applyGlobalModificationBulkPrice(
@@ -166,7 +168,10 @@ export function GlobalChangesModal({
 
   const handleSave = async () => {
     if (duplicateType) {
-      Alert.alert("Duplicate item", `${duplicateType} already exists.`);
+      Alert.alert(
+        t("menu.globalModal.duplicateTitle"),
+        t("menu.globalModal.duplicateMessage", { name: duplicateType })
+      );
       return;
     }
 
@@ -196,7 +201,7 @@ export function GlobalChangesModal({
           >
           <View className="flex-row items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-800">
             <Text className="min-w-0 flex-1 text-lg font-bold text-slate-900 dark:text-white">
-              Global Food Customization Option Manager
+              {t("menu.globalModal.title")}
             </Text>
             <TouchableOpacity
               onPress={onClose}
@@ -210,26 +215,26 @@ export function GlobalChangesModal({
         <View className="flex-row items-center bg-amber-100 px-4 py-2 dark:bg-amber-950/40">
           <Ionicons name="information-circle" size={16} color="#475569" />
           <Text className="ml-2 text-sm text-slate-700 dark:text-slate-200">
-            Use Bulk Price to modify prices in bulk.
+            {t("menu.globalModal.bulkHint")}
           </Text>
         </View>
 
         <View className="flex-row flex-wrap gap-2 px-4 py-3">
           <Button
-            label="Add New Item"
+            label={t("menu.globalModal.addItem")}
             icon="add"
             disabled={saving}
             onPress={addRow}
           />
           <Button
-            label={saving ? "Saving..." : "Global Save"}
+            label={saving ? t("menu.globalModal.saving") : t("menu.globalModal.save")}
             variant="secondary"
             loading={saving}
             disabled={saving}
             onPress={handleSave}
           />
           <Button
-            label="Bulk Price"
+            label={t("menu.globalModal.bulkPrice")}
             variant={bulkMode ? "primary" : "outline"}
             icon="pricetag-outline"
             disabled={saving}
@@ -254,13 +259,13 @@ export function GlobalChangesModal({
               placeholderTextColor="#94a3b8"
             />
             <Button
-              label={`Apply (${selectedIds.size})`}
+              label={t("menu.globalModal.apply", { count: selectedIds.size })}
               size="sm"
               disabled={saving || selectedIds.size === 0}
               onPress={applyBulkPrice}
             />
             <Button
-              label="All"
+              label={t("menu.globalModal.all")}
               size="sm"
               variant="outline"
               disabled={saving}
@@ -302,11 +307,13 @@ export function GlobalChangesModal({
                         >
                           {selected ? <Ionicons name="checkmark" size={16} color="white" /> : null}
                         </View>
-                        <Text className="text-sm font-semibold text-slate-600">Bulk</Text>
+                        <Text className="text-sm font-semibold text-slate-600">
+                          {t("menu.globalModal.bulk")}
+                        </Text>
                       </TouchableOpacity>
                     ) : (
                       <Text className="text-sm font-bold text-slate-900 dark:text-white">
-                        Global Option
+                        {t("menu.globalModal.option")}
                       </Text>
                     )}
                     <TouchableOpacity
@@ -318,20 +325,22 @@ export function GlobalChangesModal({
                     </TouchableOpacity>
                   </View>
 
-                  <Text className="mb-1 text-xs font-bold uppercase text-slate-500">Type</Text>
+                  <Text className="mb-1 text-xs font-bold uppercase text-slate-500">
+                    {t("menu.globalModal.type")}
+                  </Text>
                   <TextInput
                     value={item.type}
                     onChangeText={(value) => updateDraft(item.id, { type: value })}
                     editable={!saving}
                     className="mb-3 h-11 rounded-lg border border-slate-200 bg-white px-3 text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                    placeholder="Type"
+                    placeholder={t("menu.globalModal.typePlaceholder")}
                     placeholderTextColor="#94a3b8"
                   />
 
                   <View className="flex-row gap-3">
                     <View className="w-[96px]">
                       <Text className="mb-1 text-xs font-bold uppercase text-slate-500">
-                        Price
+                        {t("menu.globalModal.price")}
                       </Text>
                       <TextInput
                         value={item.priceText}
@@ -350,7 +359,7 @@ export function GlobalChangesModal({
                     </View>
                     <View className="min-w-0 flex-1">
                       <Text className="mb-1 text-xs font-bold uppercase text-slate-500">
-                        Type Category
+                        {t("menu.globalModal.typeCategory")}
                       </Text>
                       <TextInput
                         value={item.typeCategory}
@@ -380,20 +389,20 @@ export function GlobalChangesModal({
               <View className="flex-row bg-slate-50 dark:bg-slate-900">
                 {bulkMode ? (
                   <Text className="w-[64px] px-3 py-3 text-xs font-bold uppercase text-slate-600 dark:text-slate-300">
-                    Bulk
+                    {t("menu.globalModal.bulk")}
                   </Text>
                 ) : null}
                 <Text className="flex-[1.6] px-3 py-3 text-xs font-bold uppercase text-slate-600 dark:text-slate-300">
-                  Type
+                  {t("menu.globalModal.type")}
                 </Text>
                 <Text className="w-[112px] px-3 py-3 text-center text-xs font-bold uppercase text-slate-600 dark:text-slate-300">
-                  Price
+                  {t("menu.globalModal.price")}
                 </Text>
                 <Text className="flex-1 px-3 py-3 text-center text-xs font-bold uppercase text-slate-600 dark:text-slate-300">
-                  Type Category
+                  {t("menu.globalModal.typeCategory")}
                 </Text>
                 <Text className="w-[72px] px-3 py-3 text-center text-xs font-bold uppercase text-slate-600 dark:text-slate-300">
-                  Delete
+                  {t("menu.globalModal.delete")}
                 </Text>
               </View>
 
@@ -429,7 +438,7 @@ export function GlobalChangesModal({
                         onChangeText={(value) => updateDraft(item.id, { type: value })}
                         editable={!saving}
                         className="h-10 rounded-lg border border-transparent px-2 text-slate-900 dark:text-white"
-                        placeholder="Type"
+                        placeholder={t("menu.globalModal.typePlaceholder")}
                         placeholderTextColor="#94a3b8"
                       />
                     </View>

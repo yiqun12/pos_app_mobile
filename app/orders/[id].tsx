@@ -53,8 +53,19 @@ const getMockOrder = (id: string): Order => {
 };
 
 export default function OrderDetailsScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, from: rawFrom } = useLocalSearchParams<{
+    id: string;
+    from?: string | string[];
+  }>();
+  const from = Array.isArray(rawFrom) ? rawFrom[0] : rawFrom;
   const router = useRouter();
+  const handleClose = () => {
+    if (from === "notifications") {
+      router.navigate("/(tabs)/notifications");
+      return;
+    }
+    router.back();
+  };
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? "light"];
   const { t } = useTranslation();
@@ -71,7 +82,7 @@ export default function OrderDetailsScreen() {
     Alert.alert(t("common.success"), t("orders.paymentProcessed"), [
       {
         text: t("common.ok"),
-        onPress: () => router.back(),
+        onPress: handleClose,
       },
     ]);
   };
@@ -92,7 +103,7 @@ export default function OrderDetailsScreen() {
       <OrderDetailContent
         order={order}
         colors={colors}
-        onClose={() => router.back()}
+        onClose={handleClose}
         onPay={handlePay}
       />
     </SafeAreaView>

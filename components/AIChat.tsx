@@ -344,7 +344,7 @@ export default function AIChat() {
     replyTimerRef.current = setTimeout(() => {
       setMessages((prev) =>
         prev.map((item) =>
-          item.id === typingId ? { ...item, text: reply.text } : item
+          item.id === typingId ? { ...item, text: t(reply.textKey) } : item
         )
       );
       setLoading(false);

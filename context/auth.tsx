@@ -1,3 +1,7 @@
+import {
+  assertPasswordResetAllowed,
+  recordPasswordResetAttempt,
+} from "@/lib/auth/passwordResetLimit";
 import { auth } from "@/lib/firebase";
 import { subscribeUserProfile } from "@/lib/firestore/repositories/userProfile";
 import {
@@ -7,6 +11,7 @@ import {
   onAuthStateChanged,
   reauthenticateWithCredential,
   signInAnonymously,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
   updateProfile,
@@ -35,6 +40,7 @@ interface AuthContextType {
   user: User | null;
   login: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string) => Promise<void>;
+  resetPassword: (email: string) => Promise<void>;
   signInAsGuest: () => Promise<void>;
   logout: () => Promise<void>;
   deleteAccount: (password: string) => Promise<void>;
@@ -115,6 +121,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw error;
     } finally {
       setIsLoading(false);
+    }
+  }, []);
+
+  const resetPassword = useCallback(async (email: string) => {
+    const trimmedEmail = email.trim();
+    await assertPasswordResetAllowed(trimmedEmail);
+    try {
+      await sendPasswordResetEmail(auth, trimmedEmail);
+      await recordPasswordResetAttempt(trimmedEmail);
+    } catch (error: unknown) {
+      const code =
+        error && typeof error === "object" && "code" in error
+          ? String((error as { code?: string }).code)
+          : undefined;
+      if (code === "auth/user-not-found") {
+        await recordPasswordResetAttempt(trimmedEmail);
+        return;
+      }
+      console.error("Password reset failed:", error);
+      throw error;
     }
   }, []);
 
@@ -209,6 +235,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       login,
       signUp,
+      resetPassword,
       signInAsGuest,
       logout,
       deleteAccount,
@@ -219,6 +246,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       login,
       signUp,
+      resetPassword,
       signInAsGuest,
       logout,
       deleteAccount,

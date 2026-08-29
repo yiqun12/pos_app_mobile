@@ -1,5 +1,5 @@
 export type LocalAiPresetReply = {
-  text: string;
+  textKey: string;
   route?: string;
 };
 
@@ -12,56 +12,56 @@ const RULES: PresetRule[] = [
   {
     patterns: [/改.*菜单|菜单.*改|edit.*menu|menu.*edit/i],
     reply: {
-      text: "Open Menu, choose a category, then use Add Item or the edit button to update names, prices, images, availability, and options.",
+      textKey: "aiChat.preset.editMenu",
       route: "/(tabs)/menu",
     },
   },
   {
     patterns: [/收款|付款|支付|cash|card|payment|pay/i],
     reply: {
-      text: "Open a seat, add items, then use Pay Now for card, cash, or split payment. Cash Pay supports received amount, change, tips, and the cash drawer event.",
+      textKey: "aiChat.preset.payment",
       route: "/(tabs)/seats",
     },
   },
   {
     patterns: [/菜单|菜品|商品|menu|item|food/i],
     reply: {
-      text: "Use Menu to manage categories, items, images, availability, options, and global changes. Saved menu data is shared with the POS ordering screen.",
+      textKey: "aiChat.preset.menu",
       route: "/(tabs)/menu",
     },
   },
   {
     patterns: [/桌台|桌位|座位|点菜|下单|seat|table|order/i],
     reply: {
-      text: "Use Seats to open a table, add items, edit options, send to kitchen, change seat, split payment, or mark an order unpaid.",
+      textKey: "aiChat.preset.seats",
       route: "/(tabs)/seats",
     },
   },
   {
     patterns: [/营收|收入|销售|订单记录|revenue|sales|cash drawer/i],
     reply: {
-      text: "Use Revenue to review today's orders, cash drawer totals, sales charts, order details, and receipt actions.",
+      textKey: "aiChat.preset.revenue",
       route: "/(tabs)/revenue",
     },
   },
   {
     patterns: [/通知|提醒|消息|alert|notification/i],
     reply: {
-      text: "Use Alerts to review pending dine-in notifications and store events from Firestore.",
+      textKey: "aiChat.preset.notifications",
       route: "/(tabs)/notifications",
     },
   },
   {
     patterns: [/我的|个人|账户|账号|profile|account/i],
     reply: {
-      text: "Use Profile to switch stores, view account information, review payment history, and access store settings.",
+      textKey: "aiChat.preset.profile",
       route: "/(tabs)/profile",
     },
   },
   {
     patterns: [/设置|门店设置|二维码|改密码|settings|store settings|qr/i],
     reply: {
-      text: "Open Settings from Profile to manage store information, payment settings, QR tools, profile details, and password changes.",
+      textKey: "aiChat.preset.settings",
       route: "/(tabs)/profile",
     },
   },
@@ -92,6 +92,6 @@ function looksLikeUnsafePath(value: string) {
 
 function fallbackReply(): LocalAiPresetReply {
   return {
-    text: "I can help with POS tasks like seats, ordering, menu edits, revenue, payments, split bills, receipts, notifications, and profile settings. Tell me what you want to do.",
+    textKey: "aiChat.preset.fallback",
   };
 }

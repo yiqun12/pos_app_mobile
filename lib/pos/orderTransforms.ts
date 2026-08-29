@@ -122,6 +122,21 @@ export type CustomPriceReviseInput<T extends Record<string, any>> = {
 
 const CUSTOMIZED_OPTION_GROUP = "Customized Option";
 
+function omitUndefinedDeep<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => omitUndefinedDeep(item)) as T;
+  }
+  if (value !== null && typeof value === "object") {
+    const result: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      if (item === undefined) continue;
+      result[key] = omitUndefinedDeep(item);
+    }
+    return result as T;
+  }
+  return value;
+}
+
 export function cleanProductData<T extends Record<string, any>>(products: T[] | null | undefined): T[] {
   if (!Array.isArray(products)) return [];
 
@@ -149,7 +164,7 @@ export function cleanProductData<T extends Record<string, any>>(products: T[] | 
     }
 
     if (mutableProduct.isNew) mutableProduct.isNew = false;
-    return cleanedProduct;
+    return omitUndefinedDeep(cleanedProduct);
   });
 }
 

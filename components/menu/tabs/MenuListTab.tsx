@@ -10,6 +10,7 @@ import { Colors } from "@/constants/theme";
 import { useMenu } from "@/context/menu";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useResponsiveLayout } from "@/hooks/use-responsive-layout";
+import { localizedMenuLabel } from "@/lib/pos/menuBilingual";
 import {
   coerceAvailabilityPeriods,
   getMenuItemImageUrl,
@@ -48,7 +49,9 @@ export function MenuListTab({
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? "light"];
   const responsive = useResponsiveLayout();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const categoryLabel = (name: string, nameCN?: string) =>
+    localizedMenuLabel(i18n.language, name, nameCN);
   const isTablet = responsive.isTablet;
   const insets = useSafeAreaInsets();
   const bottomPadding = (responsive.isTablet ? 92 : 84) + insets.bottom;
@@ -115,9 +118,10 @@ export function MenuListTab({
 
   // Memoize filtered items to avoid recalculation
   const filteredItems = items.filter((item) => {
-    const matchesSearch = item.name
-      .toLowerCase()
-      .includes(searchQuery.toLowerCase());
+    const query = searchQuery.toLowerCase();
+    const matchesSearch =
+      item.name.toLowerCase().includes(query) ||
+      (item.nameCN?.toLowerCase().includes(query) ?? false);
     
     // If searching, search globally (ignore category). "All" shows every category.
     if (searchQuery) return matchesSearch;
@@ -200,8 +204,11 @@ export function MenuListTab({
     ]);
   };
 
-  const handleDeleteCategory = (id: string, name: string) => {
-    Alert.alert(t("menu.deleteCategoryTitle"), t("menu.deleteCategoryMessage", { name }), [
+  const handleDeleteCategory = (id: string, name: string, nameCN?: string) => {
+    Alert.alert(
+      t("menu.deleteCategoryTitle"),
+      t("menu.deleteCategoryMessage", { name: categoryLabel(name, nameCN) }),
+      [
       { text: t("common.cancel"), style: "cancel" },
       {
         text: t("common.delete"),
@@ -262,7 +269,7 @@ export function MenuListTab({
           <View className="mt-1 flex-row items-stretch gap-2">
             <Button
               className="flex-1"
-              label={isTablet ? t("menu.aiScan") : "Scan"}
+              label={isTablet ? t("menu.aiScan") : t("menu.scan")}
               size="sm"
               variant="primary"
               icon="scan"
@@ -270,7 +277,7 @@ export function MenuListTab({
             />
             <Button
               className="flex-1"
-              label={isTablet ? "Global Changes" : "Global"}
+              label={isTablet ? t("menu.globalChanges") : t("menu.global")}
               size="sm"
               variant="primary"
               icon="settings-outline"
@@ -349,7 +356,7 @@ export function MenuListTab({
                     : "text-slate-500 dark:text-slate-400"
                 }`}
               >
-                {item.name}
+                {categoryLabel(item.name, item.nameCN)}
               </Text>
             </TouchableOpacity>
             )}
@@ -436,7 +443,14 @@ export function MenuListTab({
                   className="mt-1 text-slate-500 dark:text-slate-400"
                   numberOfLines={1}
                 >
-                  {categories.find((category) => category.id === item.categoryId)?.name ?? ""}
+                  {(() => {
+                    const category = categories.find(
+                      (entry) => entry.id === item.categoryId
+                    );
+                    return category
+                      ? categoryLabel(category.name, category.nameCN)
+                      : "";
+                  })()}
                 </Text>
                 <Text className="mt-1 text-xs font-semibold text-slate-400" numberOfLines={1}>
                   {coerceAvailabilityPeriods(item.availability).join(" / ") ||
@@ -583,6 +597,10 @@ export function MenuListTab({
               {categories.map((category) => {
                 const isActive = selectedCategory === category.id;
                 const itemCount = items.filter((item) => item.categoryId === category.id).length;
+                const primaryLabel = categoryLabel(category.name, category.nameCN);
+                const secondaryLabel = i18n.language.toLowerCase().startsWith("zh")
+                  ? category.name.trim()
+                  : category.nameCN?.trim() || "";
 
                 return (
                   <TouchableOpacity
@@ -614,15 +632,15 @@ export function MenuListTab({
                         style={{ fontSize: responsive.baseFontSize }}
                         numberOfLines={2}
                       >
-                        {category.name}
+                        {primaryLabel}
                       </Text>
-                      {category.nameCN ? (
+                      {secondaryLabel && secondaryLabel !== primaryLabel ? (
                         <Text
                           className="mt-0.5 text-slate-500 dark:text-slate-400"
                           style={{ fontSize: responsive.captionFontSize }}
                           numberOfLines={1}
                         >
-                          {category.nameCN}
+                          {secondaryLabel}
                         </Text>
                       ) : null}
                     </View>

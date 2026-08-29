@@ -78,7 +78,13 @@ import { httpsCallable } from "firebase/functions";
 import { addDoc, collection, doc, getDoc, setDoc, writeBatch } from "firebase/firestore";
 
 export default function SeatScreen() {
-  const { seatId: rawSeatId } = useLocalSearchParams<{ seatId: string; openModal?: string }>();
+  const { seatId: rawSeatId, from: rawFrom } = useLocalSearchParams<{
+    seatId: string;
+    openModal?: string;
+    from?: string | string[];
+  }>();
+  const from = Array.isArray(rawFrom) ? rawFrom[0] : rawFrom;
+  const fromNotifications = from === "notifications";
   const seatId = useMemo(() => {
     if (!rawSeatId) return rawSeatId;
     try {
@@ -1148,7 +1154,13 @@ export default function SeatScreen() {
 
       setChangeDeskVisible(false);
       resetPaymentState();
-      router.replace(`/(tabs)/seats/${target.id}` as any);
+      router.replace({
+        pathname: "/(tabs)/seats/[seatId]",
+        params: {
+          seatId: target.id,
+          ...(fromNotifications ? { from: "notifications" } : {}),
+        },
+      } as any);
     } catch (error) {
       console.error("Error changing desk:", error);
       Alert.alert(t("common.error"), "Failed to change desk");
@@ -1170,17 +1182,37 @@ export default function SeatScreen() {
   sentProductsRef.current = sentProducts;
   const rawProductsForKitchenRef = useRef(rawProducts);
   rawProductsForKitchenRef.current = rawProducts;
+  const allowSeatLeaveRef = useRef(false);
+  const userRef = useRef(user);
+  userRef.current = user;
 
   useEffect(() => {
     const unsubscribe = navigation.addListener("beforeRemove", (event) => {
+      if (allowSeatLeaveRef.current || !userRef.current) {
+        return;
+      }
+
+      const actionType = event.data.action.type;
+      const isBackAction =
+        actionType === "GO_BACK" || actionType === "POP" || actionType === "POP_TO_TOP";
+
       const { added, deleted } = diffKitchenChanges(
         sentProductsRef.current,
         rawProductsForKitchenRef.current
       );
-      if (
-        (added.length === 0 && deleted.length === 0) ||
-        rawProductsForKitchenRef.current.length === 0
-      ) {
+      const hasKitchenChanges =
+        (added.length > 0 || deleted.length > 0) &&
+        rawProductsForKitchenRef.current.length > 0;
+
+      if (!hasKitchenChanges) {
+        if (fromNotifications && isBackAction) {
+          event.preventDefault();
+          router.navigate("/(tabs)/notifications");
+        }
+        return;
+      }
+
+      if (!isBackAction) {
         return;
       }
 
@@ -1193,12 +1225,16 @@ export default function SeatScreen() {
           {
             text: t("seats.leaveWithoutSending"),
             style: "destructive",
-            onPress: () => navigation.dispatch(event.data.action),
+            onPress: () => {
+              allowSeatLeaveRef.current = true;
+              navigation.dispatch(event.data.action);
+            },
           },
           {
             text: t("seats.sendAndLeave"),
             onPress: () => {
               void writeKitchenEvents({ silent: true }).finally(() => {
+                allowSeatLeaveRef.current = true;
                 navigation.dispatch(event.data.action);
               });
             },
@@ -1208,7 +1244,7 @@ export default function SeatScreen() {
     });
 
     return unsubscribe;
-  }, [navigation, t]);
+  }, [fromNotifications, navigation, router, t]);
 
   const closeMobileActions = () => {
     setMobileActionsVisible(false);
